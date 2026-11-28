@@ -6,6 +6,7 @@ namespace Modules\Contacts\Tests\Support;
 
 use App\Application\Linking\DTOs\LinkableRecordDTO;
 use App\Application\Linking\Services\LinkableRecordLookupInterface;
+use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
  * Wraps the core's lookup and remembers every call, to prove how many questions a page asks.
@@ -37,6 +38,11 @@ final class CountingLinkableRecordLookup implements LinkableRecordLookupInterfac
     public function search(string $type, string $query, string $viewerId, int $limit = self::DEFAULT_SEARCH_LIMIT): array
     {
         return $this->inner->search($type, $query, $viewerId, $limit);
+    }
+
+    public function organizedBy(string $type, Authenticatable $organizer, int $limit = self::DEFAULT_SEARCH_LIMIT): array
+    {
+        return $this->inner->organizedBy($type, $organizer, $limit);
     }
 
     public function types(): array
