@@ -9,6 +9,7 @@ use App\Filament\Support\PanelNavigationGroup;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Contacts\Filament\RelationManagers\LinksRelationManager;
 use Modules\Contacts\Filament\Resources\AgreementResource\Pages\CreateAgreement;
@@ -25,6 +26,8 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 class AgreementResource extends BaseResource
 {
     protected static ?string $model = AgreementModel::class;
+
+    protected static ?string $recordTitleAttribute = 'title';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-document-check';
 
@@ -53,6 +56,42 @@ class AgreementResource extends BaseResource
     public static function getPluralModelLabel(): string
     {
         return __('contacts::contacts.model.agreement.plural');
+    }
+
+    /**
+     * Found by its title or by its organization's name (contacts#26)
+     *
+     * @return list<string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['title', 'organization.name'];
+    }
+
+    /**
+     * @return Builder<AgreementModel>
+     */
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        /** @var Builder<AgreementModel> $query */
+        $query = parent::getGlobalSearchEloquentQuery();
+
+        return $query->with('organization');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof AgreementModel) {
+            return [];
+        }
+
+        return [
+            __('contacts::contacts.fields.organization') => $record->organization->name,
+            __('contacts::contacts.fields.status') => $record->status->label(),
+        ];
     }
 
     public static function form(Schema $schema): Schema

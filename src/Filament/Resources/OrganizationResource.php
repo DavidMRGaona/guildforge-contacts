@@ -19,6 +19,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
 use Modules\Contacts\Domain\Enums\OrganizationType;
 use Modules\Contacts\Filament\Actions\ContactActions;
@@ -39,6 +40,8 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationMode
 class OrganizationResource extends BaseResource
 {
     protected static ?string $model = OrganizationModel::class;
+
+    protected static ?string $recordTitleAttribute = 'name';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
 
@@ -62,6 +65,32 @@ class OrganizationResource extends BaseResource
     public static function getPluralModelLabel(): string
     {
         return __('contacts::contacts.model.organization.plural');
+    }
+
+    /**
+     * The panel search (contacts#26) looks where the list's search does (name, email and the
+     * organization's people), plus the website
+     *
+     * @return list<string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'email', 'website', 'people.name', 'people.email'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof OrganizationModel) {
+            return [];
+        }
+
+        return [
+            __('contacts::contacts.fields.type') => $record->type->label(),
+            __('contacts::contacts.fields.status') => $record->status->label(),
+        ];
     }
 
     public static function form(Schema $schema): Schema
