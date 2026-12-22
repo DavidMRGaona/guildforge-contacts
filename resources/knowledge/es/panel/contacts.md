@@ -13,7 +13,7 @@ conditions:
 ---
 **Contactos** guarda con quién se relaciona la asociación fuera de ella: tiendas, proveedores, instituciones, patrocinadores, medios... Está en el menú **Personas → Contactos**, y los acuerdos, en **Acuerdos**, debajo.
 
-Quien tiene permiso para **ver** contactos lo ve todo sin poder cambiarlo. Para anotar, editar, archivar o borrar hace falta el permiso para **gestionar** contactos, y los pasos están en la guía «Anotar y cambiar contactos».
+Quien tiene permiso para **ver** contactos lo ve todo sin poder cambiarlo. Para anotar, editar, archivar o borrar hace falta el permiso para **gestionar** contactos, y los pasos están en la guía "Anotar y cambiar contactos".
 
 ## Organizaciones y personas
 
@@ -23,7 +23,7 @@ La lista se puede filtrar por **Tipo** y por **Estado**.
 
 ### Archivada o borrada
 
-Una organización **archivada** deja de salir en la lista por defecto, pero conserva sus personas, su historial, sus acuerdos y sus vínculos, y se puede desarchivar. **Borrarla** elimina todo eso y no se puede deshacer. Una persona de contacto borrada se elimina del todo; sus entradas del historial se quedan sin persona, pero el texto que se escribió en ellas puede seguir nombrándola.
+Una organización **archivada** deja de salir en la lista por defecto, pero conserva sus personas, su historial, sus acuerdos y sus vínculos, y se puede desarchivar. **Borrarla** elimina todo eso y no se puede deshacer. Una persona de contacto borrada se elimina del todo. Sus entradas del historial se quedan sin persona, pero el texto que se escribió en ellas puede seguir nombrándola.
 
 ## Historial
 
@@ -41,18 +41,18 @@ Cada acuerdo tiene un **Tipo**, un **Estado**, fechas opcionales, **Condiciones*
 
 La **Revisión** es el día en que conviene volver a mirar el acuerdo. Cuando llega:
 
-- Se avisa **una sola vez por fecha**, por la campana de la web y por correo (si la persona no ha desactivado la categoría **Revisión de acuerdos** en sus preferencias de correo; también puede recibirlo en el resumen diario).
+- Se avisa **una sola vez por fecha**, por la campana de la web y por correo (si la persona no ha desactivado la categoría **Revisión de acuerdos** en sus preferencias de correo, aunque también puede recibirlo en el resumen diario).
 - Se avisa solo si el acuerdo está **Activo** o **En pausa** y su organización no está archivada.
 - Lo recibe el **Responsable**, si sigue pudiendo gestionar contactos. Si no hay responsable, o ya no puede gestionarlos, lo reciben todas las personas que pueden.
-- La comprobación se hace cada mañana. Si el aviso no se puede encolar, o no hay nadie que pueda recibirlo, se vuelve a intentar a la mañana siguiente; en los demás casos se envía una sola vez por fecha. Si entretanto el acuerdo se termina o se borra, el aviso de la campana ya no se muestra.
+- La comprobación se hace cada mañana. Si el aviso no se puede encolar, o no hay nadie que pueda recibirlo, se vuelve a intentar a la mañana siguiente. En los demás casos se envía una sola vez por fecha. Si entretanto el acuerdo se termina o se borra, el aviso de la campana ya no se muestra.
 
-Para dar un acuerdo por revisado, quien gestiona contactos pone una **nueva fecha de revisión**: se avisará de nuevo cuando llegue; con la misma fecha no vuelve a avisar. En la lista de acuerdos, el filtro **Revisión pendiente** enseña los que ya han llegado a su fecha.
+Para dar un acuerdo por revisado, quien gestiona contactos pone una **nueva fecha de revisión**: se avisará de nuevo cuando llegue. Con la misma fecha no vuelve a avisar. En la lista de acuerdos, el filtro **Revisión pendiente** enseña los que ya han llegado a su fecha.
 
 ## Vínculos
 
 En la pestaña **Vínculos** puedes relacionar una organización o un acuerdo con otros registros del sitio, como un evento o un torneo: cada vínculo lleva al registro. Solo se muestran los que tú puedes ver.
 
-A veces se ve una línea como «2 vínculos no disponibles». Significa que hay vínculos que tú no puedes ver: el registro es de un módulo que ahora está desactivado, tu cuenta no tiene permiso para verlo o el registro ya no existe. No se muestra qué son para no revelar lo que no te corresponde; otra persona con más permisos sí los verá.
+A veces se ve una línea como "2 vínculos no disponibles". Significa que hay vínculos que tú no puedes ver: el registro es de un módulo que ahora está desactivado, tu cuenta no tiene permiso para verlo o el registro ya no existe. No se muestra qué son para no revelar lo que no te corresponde. Otra persona con más permisos sí los verá.
 
 ## Qué datos conviene guardar
 
@@ -60,7 +60,7 @@ Las personas de contacto son terceras personas que no han pedido estar aquí. Gu
 
 - **Sí**: nombre, cargo, y el correo o teléfono **profesional** con el que contactan con la asociación.
 - **Mejor no**: teléfonos o direcciones particulares, datos de salud, ideas políticas o religiosas, opiniones personales sobre alguien, ni nada que no dirías delante de la propia persona.
-- **Notas e historial**: hechos y acuerdos, no juicios. Una frase como «prefiere que se le escriba por la mañana» sobra o basta, según el caso.
+- **Notas e historial**: hechos y acuerdos, no juicios. Una frase como "prefiere que se le escriba por la mañana" sobra o basta, según el caso.
 - Borra o archiva lo que ya no haga falta. Si alguien te pide que quites sus datos, borra a la persona de contacto y revisa el texto del historial.
 
 ## Si algo no sale bien
