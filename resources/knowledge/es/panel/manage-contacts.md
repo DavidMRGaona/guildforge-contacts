@@ -17,7 +17,7 @@ Estos pasos son para quien puede **gestionar** contactos. Qué es cada cosa y c�
 
 1. En **Contactos** pulsa **Nueva organización**.
 2. Pon el nombre y el **Tipo** (proveedor, tienda, asociación, institución, patrocinador, medio de comunicación u otro). Rellena solo lo que sepas: sitio web, correo, teléfono, dirección y notas.
-3. Si quieres, en la sección **Personas de contacto** pulsa **Añadir persona** por cada una (nombre obligatorio; cargo, correo, teléfono y notas son opcionales). Se guardan junto con la organización: si algo falla, no se guarda nada.
+3. Si quieres, en la sección **Personas de contacto** pulsa **Añadir persona** por cada una (el nombre es obligatorio, y el cargo, el correo, el teléfono y las notas son opcionales). Se guardan junto con la organización: si algo falla, no se guarda nada.
 4. Guarda. Más adelante, las personas se añaden, cambian o borran en la pestaña **Personas de contacto** de la página de la organización, que es el único sitio donde se editan.
 
 ## Archivar o borrar
@@ -26,7 +26,7 @@ Estos pasos son para quien puede **gestionar** contactos. Qué es cada cosa y c�
 - **Borrar** elimina la organización y, con ella, todas sus personas, su historial, sus acuerdos y sus vínculos. No se puede deshacer, y por eso pide marcar una casilla de confirmación.
 
 > [!WARNING]
-> Si dudas, archiva. Un acuerdo terminado se marca como **Terminado**; no hace falta borrarlo.
+> Si dudas, archiva. Un acuerdo terminado se marca como **Terminado**. No hace falta borrarlo.
 
 Borrar una persona de contacto la elimina del todo. Sus entradas del historial se quedan sin persona, pero el texto que escribiste en ellas puede seguir nombrándola.
 
@@ -45,7 +45,7 @@ Borrar una persona de contacto la elimina del todo. Sus entradas del historial s
 > [!IMPORTANT]
 > La organización de un acuerdo no se puede cambiar una vez creado. Si te equivocaste, crea el acuerdo de nuevo en la organización correcta y borra el erróneo.
 
-Para decir «ya lo he revisado», pon una **nueva fecha de revisión** en el acuerdo.
+Para decir "ya lo he revisado", pon una **nueva fecha de revisión** en el acuerdo.
 
 ## Vincular registros
 

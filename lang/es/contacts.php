@@ -40,7 +40,7 @@ return [
         'data' => 'Datos de la organización',
         'contact' => 'Cómo contactar',
         'people' => 'Personas de contacto',
-        'people_description' => 'Opcional. Añade a quien atiende a la asociación en esta organización; después se gestionan en la pestaña «Personas de contacto» de su ficha.',
+        'people_description' => 'Opcional. Añade a quien atiende a la asociación en esta organización. Después se gestionan en la pestaña "Personas de contacto" de su ficha.',
     ],
 
     'fields' => [
@@ -73,9 +73,9 @@ return [
     ],
 
     'hints' => [
-        'review_on' => 'Cuándo conviene volver a mirar el acuerdo. Se avisa una vez por fecha; poner una nueva es el gesto de «lo he revisado».',
+        'review_on' => 'Cuándo conviene volver a mirar el acuerdo. Se avisa una vez por fecha. Poner una nueva es el gesto de "lo he revisado".',
         'responsible' => 'Solo personas con permiso para gestionar contactos.',
-        'responsible_lost' => ':name ya no puede gestionar contactos. Los avisos de revisión van a todas las personas que sí pueden; elige a otra persona si quieres que vuelva a haber un responsable.',
+        'responsible_lost' => ':name ya no puede gestionar contactos. Los avisos de revisión van a todas las personas que sí pueden. Elige a otra persona si quieres que vuelva a haber un responsable.',
         'responsible_lost_option' => ':name (sin permiso)',
         'document_url' => 'Enlace seguro (https) al documento firmado o a la carpeta donde está.',
     ],
@@ -182,11 +182,11 @@ return [
         'section' => 'Contactos',
         'label' => 'Revisión de acuerdos',
         'description' => 'Aviso cuando llega la fecha de revisión de un acuerdo, para quien lo gestiona.',
-        'notice' => 'Toca revisar el acuerdo «:agreement» con :organization (:date)',
+        'notice' => 'Toca revisar el acuerdo ":agreement" con :organization (:date)',
         'mail' => [
-            'subject' => 'Toca revisar el acuerdo «:agreement»',
+            'subject' => 'Toca revisar el acuerdo ":agreement"',
             'greeting' => 'Hola, :name',
-            'body' => 'El acuerdo «:agreement» con :organization llegó a su fecha de revisión (:date).',
+            'body' => 'El acuerdo ":agreement" con :organization llegó a su fecha de revisión (:date).',
             'hint' => 'Revísalo y, si sigue en marcha, pon una nueva fecha de revisión: es la forma de decir que ya lo has mirado.',
             'action' => 'Ver el acuerdo',
         ],
@@ -212,7 +212,7 @@ return [
         'not_allowed' => 'No puedes vincular registros',
         'delete' => 'Quitar',
         'delete_heading' => 'Quitar el vínculo',
-        'delete_description' => 'Se quita el vínculo; el registro vinculado no cambia.',
+        'delete_description' => 'Se quita el vínculo. El registro vinculado no cambia.',
         'deleted' => 'Vínculo quitado',
         'empty_state' => 'Sin vínculos',
         'empty_state_description' => 'Vincula eventos, torneos y otros registros del sitio relacionados con este contacto.',
