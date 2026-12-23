@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Filament\Support;
 
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Authorization\Services\PermissionHolderFinder;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 
@@ -46,8 +47,6 @@ final class ResponsibleCandidates
 
     public static function userName(UserModel $user): string
     {
-        $displayName = $user->display_name;
-
-        return is_string($displayName) && $displayName !== '' ? $displayName : $user->name;
+        return PublicName::isMissing($user->display_name) ? $user->name : (string) $user->display_name;
     }
 }
