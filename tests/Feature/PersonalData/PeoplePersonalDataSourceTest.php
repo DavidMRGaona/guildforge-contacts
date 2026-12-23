@@ -466,6 +466,17 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertStringNotContainsString('699111222', $exported);
     }
 
+    public function test_the_copy_of_who_works_alone_has_no_number_of_somebody_else(): void
+    {
+        $this->organization(['email' => self::EMAIL, 'phone' => '910000000 / 699 111 222']);
+        $this->person($this->organization(['name' => 'Otra']), ['name' => 'Pedro Ruiz', 'phone' => '699111222']);
+
+        $exported = $this->exported();
+
+        $this->assertStringContainsString('910000000', $exported);
+        $this->assertStringNotContainsString('699 111 222', $exported);
+    }
+
     public function test_who_works_alone_loses_the_telephone_of_the_organization_too(): void
     {
         $shop = $this->organization(['email' => self::EMAIL, 'phone' => '910000000']);

@@ -93,11 +93,12 @@ final readonly class ContactsOfSubject
         return $changes;
     }
 
-    /** Which of the telephones of an organization are theirs: what changesOfOrganization() takes away */
+    /** Which of the telephones of an organization are theirs, of what changesOfOrganization() takes away */
     public function telephonesOf(OrganizationModel $organization): string
     {
         return $this->isAlone($organization)
-            ? (string) $organization->phone
+            // One of somebody known elsewhere is not handed over, though it goes with the rest
+            ? (string) $this->ofOthers->takeOutOfTelephones((string) $organization->phone)
             : $this->theirs->telephonesIn((string) $organization->phone);
     }
 
