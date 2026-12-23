@@ -1,5 +1,5 @@
 export default {
     contacts: {
-        title: 'Contactos',
+        title: 'Contacts',
     },
 };
