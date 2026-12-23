@@ -132,7 +132,7 @@ return [
         'archive' => 'Archivar',
         'unarchive' => 'Desarchivar',
         'archive_heading' => 'Archivar la organización',
-        'archive_description' => 'Dejará de salir en la lista por defecto, pero se conservan sus personas y todo lo demás. Puedes desarchivarla cuando quieras.',
+        'archive_description' => 'Dejará de salir en la lista por defecto. La organización, sus acuerdos y sus vínculos se conservan, y puedes desarchivarla cuando quieras.',
         'unarchive_heading' => 'Desarchivar la organización',
         'unarchive_description' => 'Volverá a salir en la lista por defecto.',
         'archived' => 'Organización archivada',
@@ -140,9 +140,17 @@ return [
         'delete_confirmation_check' => 'Entiendo que esto no se puede deshacer',
     ],
 
+    'archived_people' => [
+        'archived' => 'Archivada.',
+        'from' => 'Los datos de sus personas de contacto se borrarán a partir del :date.',
+        'next_night' => 'Los datos de sus personas de contacto se borrarán la próxima noche.',
+        'some_day' => 'Los datos de sus personas de contacto se borrarán cuando pase el plazo elegido en "Privacidad", que ahora no se puede leer.',
+        'how_to_avoid' => 'También se quitan del historial y de los demás textos, y no se pueden recuperar. Cada anotación nueva vuelve a empezar la cuenta, y desarchivarla la para.',
+    ],
+
     'delete' => [
         'organization_heading' => 'Borrar la organización',
-        'organization_description' => 'Se borrará la organización con todas sus personas, su historial, sus acuerdos y sus vínculos, y no se podrá recuperar. Si solo quieres dejar de verla en la lista, archívala: se conserva todo.',
+        'organization_description' => 'Se borrará la organización con todas sus personas, su historial, sus acuerdos y sus vínculos, y no se podrá recuperar. Si solo quieres dejar de verla en la lista, archívala: se conserva todo, salvo los datos de sus personas, que se borran pasado un tiempo.',
         'organization_check' => 'Entiendo que se borrarán también sus personas, historial, acuerdos y vínculos, y que no se puede deshacer',
         'person_heading' => 'Borrar la persona de contacto',
         'person_description' => 'Se borrará su ficha. Sus entradas del historial se quedan sin persona elegida, y los textos que la nombran no cambian, salvo que marques la primera opción.',

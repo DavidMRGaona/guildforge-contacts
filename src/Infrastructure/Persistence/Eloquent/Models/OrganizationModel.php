@@ -30,6 +30,7 @@ use Modules\Contacts\Infrastructure\PersonalData\SharedAddresses;
  * @property string|null $phone
  * @property string|null $address
  * @property string|null $notes
+ * @property Carbon|null $archived_at since when it is archived; empty too when it was before this was kept
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, PersonModel> $people
@@ -66,6 +67,13 @@ final class OrganizationModel extends Model
 
     protected static function booted(): void
     {
+        // Whoever archives it, and however: its people are kept for some time counted from here
+        self::saving(static function (self $organization): void {
+            if ($organization->isDirty('status')) {
+                $organization->archived_at = $organization->status === OrganizationStatus::Archived ? now() : null;
+            }
+        });
+
         // The database takes its agreements along without their model events: they are read before
         // it goes, so their notices go too
         self::deleting(static function (self $organization): void {
@@ -86,6 +94,7 @@ final class OrganizationModel extends Model
         return [
             'type' => OrganizationType::class,
             'status' => OrganizationStatus::class,
+            'archived_at' => 'datetime',
         ];
     }
 

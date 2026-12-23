@@ -132,7 +132,7 @@ return [
         'archive' => 'Archive',
         'unarchive' => 'Unarchive',
         'archive_heading' => 'Archive the organization',
-        'archive_description' => 'It will no longer show in the list by default, but its people and everything else are kept. You can unarchive it whenever you want.',
+        'archive_description' => 'It will no longer show in the list by default. The organization, its agreements and its links are kept, and you can unarchive it whenever you want.',
         'unarchive_heading' => 'Unarchive the organization',
         'unarchive_description' => 'It will show in the list by default again.',
         'archived' => 'Organization archived',
@@ -140,9 +140,17 @@ return [
         'delete_confirmation_check' => 'I understand this cannot be undone',
     ],
 
+    'archived_people' => [
+        'archived' => 'Archived.',
+        'from' => 'The data of its contact people will be deleted from :date on.',
+        'next_night' => 'The data of its contact people will be deleted next night.',
+        'some_day' => 'The data of its contact people will be deleted once the period chosen in "Privacy" is over, which cannot be read now.',
+        'how_to_avoid' => 'It is also taken out of the history and of the other texts, and it cannot be recovered. Each new note starts the count again, and unarchiving it stops it.',
+    ],
+
     'delete' => [
         'organization_heading' => 'Delete the organization',
-        'organization_description' => 'The organization will be deleted with all its people, its history, its agreements and its links, and it cannot be recovered. If you only want to stop seeing it in the list, archive it: everything is kept.',
+        'organization_description' => 'The organization will be deleted with all its people, its history, its agreements and its links, and it cannot be recovered. If you only want to stop seeing it in the list, archive it: everything is kept, except the data of its people, which is deleted after some time.',
         'organization_check' => 'I understand that its people, history, agreements and links will be deleted too, and that it cannot be undone',
         'person_heading' => 'Delete the contact person',
         'person_description' => 'Their card will be deleted. Their history entries are left without a chosen person, and the texts that name them do not change, unless you tick the first option.',

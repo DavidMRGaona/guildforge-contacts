@@ -22,11 +22,11 @@ Estos pasos son para quien puede **gestionar** contactos. Qué es cada cosa y c�
 
 ## Archivar o borrar
 
-- **Archivar** es lo normal cuando la relación ya no está activa. La organización deja de salir en la lista por defecto, pero se conserva todo: personas, historial, acuerdos y vínculos. Puedes **desarchivarla** cuando quieras.
+- **Archivar** es lo normal cuando la relación ya no está activa. La organización deja de salir en la lista por defecto, pero se conservan su historial, sus acuerdos y sus vínculos. Los datos de sus personas de contacto se borran pasado un tiempo: el diálogo y la página de la organización dicen a partir de qué día. Puedes **desarchivarla** cuando quieras, y entonces deja de contar.
 - **Borrar** elimina la organización y, con ella, todas sus personas, su historial, sus acuerdos y sus vínculos. No se puede deshacer, y por eso pide marcar una casilla de confirmación.
 
 > [!WARNING]
-> Si dudas, archiva. Un acuerdo terminado se marca como **Terminado**. No hace falta borrarlo.
+> Si dudas, archiva. Tienes tiempo de sobra para volver atrás antes de que se borre nada. Un acuerdo terminado se marca como **Terminado**. No hace falta borrarlo.
 
 Al borrar a una persona de contacto se elimina su ficha, y sus entradas del historial se quedan sin persona elegida. Si marcas **Borrar también sus datos del historial y de los textos**, esas entradas se quedan además sin texto, y su nombre completo, su correo y su teléfono se quitan de los demás textos. No se puede deshacer.
 

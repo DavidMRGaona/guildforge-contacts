@@ -23,7 +23,19 @@ La lista se puede filtrar por **Tipo** y por **Estado**.
 
 ### Archivada o borrada
 
-Una organización **archivada** deja de salir en la lista por defecto, pero conserva sus personas, su historial, sus acuerdos y sus vínculos, y se puede desarchivar. **Borrarla** elimina todo eso y no se puede deshacer. Al borrar a una persona de contacto se elimina su ficha, y puedes elegir si se quitan también sus datos del historial y de los demás textos.
+Una organización **archivada** deja de salir en la lista por defecto, pero conserva su historial, sus acuerdos y sus vínculos, y se puede desarchivar. Los datos de sus **personas de contacto** no se guardan para siempre: se borran pasado un tiempo. **Borrarla** elimina todo y no se puede deshacer. Al borrar a una persona de contacto se elimina su ficha, y puedes elegir si se quitan también sus datos del historial y de los demás textos.
+
+### Las personas de una organización archivada
+
+Sus datos se borran solos cuando pasa el plazo que la administración elige en **Privacidad** (2 años si nadie lo ha cambiado). El plazo cuenta desde lo último que haya pasado: el día en que se archivó o la última anotación del historial. La página de la organización dice a partir de qué día se borrarán.
+
+- **Se borra** lo mismo que cuando lo pide la persona: su ficha, el texto de las entradas del historial en las que está elegida, y su nombre completo, su correo y su teléfono de los demás textos. No se puede deshacer.
+- **Se queda** la organización, con sus acuerdos y sus vínculos.
+- **Para que no pase**, desarchívala: deja de contar. Si la vuelves a archivar, empieza de cero. Una anotación nueva también vuelve a empezar la cuenta.
+- **Añadir una persona no la reinicia**: si la organización lleva archivada más tiempo que el plazo, esa ficha se borra la noche siguiente. Desarchívala antes.
+- Las que ya estaban archivadas antes de que existiera este borrado cuentan desde la primera noche con él, no desde antes.
+
+Si la persona también tiene ficha en una organización sin archivar, esa ficha no se toca.
 
 ## Historial
 
@@ -61,7 +73,7 @@ Las personas de contacto son terceras personas que no han pedido estar aquí. Gu
 - **Sí**: nombre, cargo, y el correo o teléfono **profesional** con el que contactan con la asociación.
 - **Mejor no**: teléfonos o direcciones particulares, datos de salud, ideas políticas o religiosas, opiniones personales sobre alguien, ni nada que no dirías delante de la propia persona.
 - **Notas e historial**: hechos y acuerdos, no juicios. Una frase como "prefiere que se le escriba por la mañana" sobra o basta, según el caso.
-- Borra o archiva lo que ya no haga falta.
+- Borra o archiva lo que ya no haga falta. Al archivar una organización, los datos de sus personas se borran pasado un tiempo.
 - La persona **puede leer** sus notas y las entradas del historial en las que está elegida, si pide una copia de sus datos.
 
 ## Cuando alguien pide sus datos o que se borren

@@ -19,7 +19,7 @@ use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 /**
  * Saves what the panel's forms write without bringing back what an erasure took away while they were
  * open (contacts#29). It holds the same rows as the erasure and in its order: the account, then the
- * person, then the record.
+ * organization, then the person, then the record.
  */
 final readonly class ContactsWriter
 {
@@ -103,6 +103,12 @@ final readonly class ContactsWriter
             if ($record->isDirty($column) && $userId !== null && UserModel::query()->withTrashed()->whereKey($userId)->whereNull('anonymized_at')->sharedLock()->first(['id']) === null) {
                 $record->setAttribute($column, null);
             }
+        }
+
+        // A note puts off the erasure of an archived organization's people, which waits for it or is waited for
+        if ($record instanceof InteractionModel && $record->isDirty('occurred_on')
+            && OrganizationModel::query()->whereKey($record->organization_id)->sharedLock()->first(['id']) === null) {
+            throw ChangedMeanwhileException::since($record->organization_id);
         }
 
         if ($record instanceof InteractionModel && $record->isDirty('person_id') && $record->person_id !== null

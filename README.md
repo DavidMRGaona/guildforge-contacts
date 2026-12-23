@@ -4,7 +4,7 @@ Módulo de [GuildForge](https://github.com/DavidMRGaona/guildforge) para llevar 
 
 ## Qué hace
 
-- **Organizaciones** (proveedores, tiendas, instituciones, patrocinadores, medios...) con sus datos de contacto. Se pueden **archivar** (se conserva todo) o **borrar** (se borran también sus personas, historial, acuerdos y vínculos; pide doble confirmación).
+- **Organizaciones** (proveedores, tiendas, instituciones, patrocinadores, medios...) con sus datos de contacto. Se pueden **archivar** (se conserva todo, salvo los datos de sus personas, que se borran pasado un plazo) o **borrar** (se borran también sus personas, historial, acuerdos y vínculos; pide doble confirmación).
 - **Personas de contacto** de cada organización.
 - **Historial** de la relación: reuniones, llamadas, correos y mensajes, con su autor.
 - **Acuerdos** informales con una organización: tipo, estado (activo, en pausa, terminado), fechas opcionales, condiciones, enlace https al documento, responsable y **fecha de revisión**. La organización de un acuerdo no cambia una vez creado.
@@ -34,7 +34,7 @@ Ningún rol los recibe por defecto: la administración los marca en el editor de
 
 ## Datos personales
 
-Dos fuentes del contrato de datos personales del core (`docs/modules/personal-data.md`), sin plazo de conservación propio:
+Dos fuentes del contrato de datos personales del core (`docs/modules/personal-data.md`):
 
 | Fuente | Qué cubre | Al borrar |
 |---|---|---|
@@ -46,6 +46,15 @@ Dos fuentes del contrato de datos personales del core (`docs/modules/personal-da
 - **Lo que nadie más tiene**: un nombre o un teléfono que también está en otra ficha no se busca en los textos, ni un nombre dentro de otro más largo de otra ficha.
 - Todo lo que guarda el panel pasa por `ContactsWriter`: un formulario abierto antes de un borrado no se guarda, y una cuenta anonimizada no vuelve a quedar como autora ni como responsable.
 - Si se retira un nombre del título de un acuerdo, se olvidan sus avisos, sus líneas del resumen diario y sus silencios (`AgreementMailSubject::forget()`), en la misma transacción.
+
+### Personas de organizaciones archivadas
+
+Comando programado `contacts:erase-archived-people`, cada día a las 03:30 en la zona horaria de visualización del sitio. Borra a las personas de las organizaciones archivadas cuando pasa el plazo `archived_contacts` de la página "Privacidad" del core (`docs/modules/retention-policy.md`), que se lee en cada pasada. Si no se puede leer, no borra nada.
+
+- **Desde cuándo cuenta**: lo más reciente entre `contacts_organizations.archived_at` y la última entrada del historial (el día en que se escribió o el que dice, el que sea posterior). Ese día cuenta entero, en la zona de visualización. `ArchivedPeopleRetention` es la única que lo calcula, para la tarea y para lo que dice el panel.
+- **`archived_at`** lo pone y lo quita el modelo al cambiar el estado. En las que ya estaban archivadas está vacío: la primera pasada apunta su propio momento, así que cuentan desde entonces y nunca se borra antes de tiempo.
+- **Qué borra**: lo mismo que `contacts.people`, ficha a ficha (`ContactsEraser::eraseArchivedCard()`), cada una en su transacción. Con las filas ya bloqueadas vuelve a comprobar que sigue archivada y que el plazo ha pasado. Una que falla no para a las demás.
+- En el registro, solo números e ids.
 
 ## Requisitos
 

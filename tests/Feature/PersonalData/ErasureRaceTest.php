@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Tests\Feature\PersonalData;
 
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
@@ -14,15 +15,20 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
 use Modules\Contacts\Domain\Enums\InteractionKind;
 use Modules\Contacts\Domain\Exceptions\ChangedMeanwhileException;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
 use Modules\Contacts\Infrastructure\PersonalData\TeamPersonalDataSource;
+use Modules\Contacts\Infrastructure\Privacy\ArchivedPeopleRetention;
 use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\Privacy\FakeRetentionPolicy;
 
 /**
  * An erasure and somebody saving at the same time, on two real connections (PostgreSQL only: SQLite
@@ -208,6 +214,56 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertNull($agreement->refresh()->responsible_id);
     }
 
+    public function test_the_erasure_of_an_archived_organization_waits_for_whoever_is_writing_a_note(): void
+    {
+        $this->archiveLongAgo();
+        $this->onSecond(fn () => app(ContactsWriter::class)->create(new InteractionModel([
+            'organization_id' => $this->shop,
+            'occurred_on' => now()->format('Y-m-d'),
+            'kind' => InteractionKind::Call,
+            'body' => 'Vuelven a abrir',
+        ])));
+
+        $this->assertWaits($this->eraseArchivedMarta(...));
+
+        $this->second()->commit();
+        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
+    }
+
+    public function test_the_erasure_of_an_archived_organization_waits_for_whoever_uses_it_again(): void
+    {
+        $this->archiveLongAgo();
+        $this->onSecond(fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop)));
+
+        $this->assertWaits($this->eraseArchivedMarta(...));
+
+        $this->second()->commit();
+        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
+    }
+
+    public function test_the_people_of_an_organization_archived_long_ago_go(): void
+    {
+        $this->archiveLongAgo();
+
+        $this->assertTrue($this->eraseArchivedMarta());
+        $this->assertDatabaseMissing('contacts_people', ['id' => $this->marta]);
+    }
+
+    /** With its only note as old, so nothing but what the second connection does puts it off */
+    private function archiveLongAgo(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['status' => 'archived', 'archived_at' => '2015-01-01 10:00:00']);
+        $this->second()->table('contacts_interactions')->where('id', $this->entry)->update(['occurred_on' => '2015-01-01']);
+    }
+
+    private function eraseArchivedMarta(): bool
+    {
+        return app(ContactsEraser::class)->eraseArchivedCard(PersonModel::query()->findOrFail($this->marta), app(ArchivedPeopleRetention::class));
+    }
+
     private function email(): string
     {
         return "marta-{$this->marta}@example.test";
@@ -226,12 +282,20 @@ final class ErasureRaceTest extends ModuleTestCase
     /** By the second connection, which holds what it changed until it commits */
     private function beginErasure(): void
     {
+        $this->onSecond(fn () => app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail($this->email())));
+    }
+
+    /**
+     * @param  Closure(): mixed  $work
+     */
+    private function onSecond(Closure $work): void
+    {
         $default = DB::getDefaultConnection();
         DB::setDefaultConnection(self::SECOND);
 
         try {
             $this->second()->beginTransaction();
-            app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail($this->email()));
+            $work();
         } finally {
             DB::setDefaultConnection($default);
         }

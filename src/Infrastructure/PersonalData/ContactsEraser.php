@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Infrastructure\PersonalData;
 
+use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -14,6 +15,7 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\Privacy\ArchivedPeopleRetention;
 use SensitiveParameter;
 use Throwable;
 
@@ -41,14 +43,43 @@ final readonly class ContactsEraser
     /** One card, and everything that names that person elsewhere. In the caller's transaction */
     public function eraseCard(PersonModel $person): void
     {
-        // Whoever is left with the same address is marked when the card goes
-        $sharing = PersonModel::query()->withAddress(ContactDetails::emailKey($person->email))->pluck('id')->all();
-
-        $this->eraseContacts(static fn (): ContactsOfSubject => ContactsOfSubject::ofCard($person), new HeldRows(people: array_values($sharing)));
+        $this->eraseContacts(static fn (): ContactsOfSubject => ContactsOfSubject::ofCard($person), $this->sharing($person));
     }
 
     /**
-     * @param  Closure(): ContactsOfSubject  $look
+     * The same for a card of an archived organization, only if its time is still over once its rows are
+     * held: nobody has used the organization again, written a note nor lengthened the period (contacts#37).
+     *
+     * @return bool whether the card went
+     *
+     * @throws RetentionPolicyUnavailableException
+     */
+    public function eraseArchivedCard(PersonModel $person, ArchivedPeopleRetention $retention): bool
+    {
+        $goes = false;
+        $rows = $this->sharing($person)->with(new HeldRows([$person->organization_id], [$person->id]));
+
+        $this->eraseContacts(static function () use ($person, $retention, &$goes): ?ContactsOfSubject {
+            $organization = OrganizationModel::query()->find($person->organization_id);
+            $contacts = $organization instanceof OrganizationModel && $retention->isOver($organization)
+                ? ContactsOfSubject::ofCard($person)
+                : null;
+            $goes = $contacts?->people->isNotEmpty() ?? false;
+
+            return $contacts;
+        }, $rows);
+
+        return $goes;
+    }
+
+    /** Whoever is left with the same address is marked when the card goes */
+    private function sharing(PersonModel $person): HeldRows
+    {
+        return new HeldRows(people: array_values(PersonModel::query()->withAddress(ContactDetails::emailKey($person->email))->pluck('id')->all()));
+    }
+
+    /**
+     * @param  Closure(): (ContactsOfSubject|null)  $look  null when there is nothing to erase after all
      * @return Collection<int, PersonModel>|bool
      */
     private function eraseContacts(Closure $look, HeldRows $rows): Collection|bool
@@ -60,6 +91,12 @@ final readonly class ContactsEraser
             try {
                 $rows->hold();
                 $contacts = $look();
+
+                if (! $contacts instanceof ContactsOfSubject) {
+                    DB::rollBack();
+
+                    return false;
+                }
 
                 if ($contacts->isShared()) {
                     DB::rollBack();

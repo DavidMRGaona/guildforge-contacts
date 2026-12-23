@@ -19,7 +19,7 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
  */
 final readonly class HeldRows
 {
-    /** Whoever adds an entry or an agreement holds a key share of the organization: they need not wait */
+    /** Whoever adds an agreement holds a key share of the organization: they need not wait. A note does wait */
     private const string HOLD = 'for no key update';
 
     /**
