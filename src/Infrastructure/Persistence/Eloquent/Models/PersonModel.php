@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
 
 /**
  * A contact person, always inside an organization. Only what is needed to reach them is stored:
@@ -29,6 +30,7 @@ final class PersonModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+    use TellsWhetherItChanged;
 
     protected $table = 'contacts_people';
 
@@ -44,6 +46,11 @@ final class PersonModel extends Model
         'phone',
         'notes',
     ];
+
+    public static function formColumns(): array
+    {
+        return ['name', 'role', 'email', 'phone', 'notes'];
+    }
 
     /**
      * @return BelongsTo<OrganizationModel, $this>

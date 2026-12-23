@@ -9,7 +9,6 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
-use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -19,12 +18,15 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Contacts\Filament\Actions\ContactActions;
+use Modules\Contacts\Filament\Concerns\RefusesStaleDialogs;
 
 /**
  * The «Personas de contacto» tab of an organization. A person never lives outside one.
  */
 class PeopleRelationManager extends RelationManager
 {
+    use RefusesStaleDialogs;
+
     protected static string $relationship = 'people';
 
     /**
@@ -84,6 +86,7 @@ class PeopleRelationManager extends RelationManager
 
             Textarea::make('notes')
                 ->label(__('contacts::contacts.fields.notes'))
+                ->helperText(__('contacts::contacts.hints.person_notes'))
                 ->rows(3)
                 ->maxLength(2000)
                 ->columnSpanFull(),
@@ -133,7 +136,7 @@ class PeopleRelationManager extends RelationManager
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
-                    EditAction::make(),
+                    $this->editAction(),
                     ContactActions::deletePerson(),
                 ]),
             ]);

@@ -30,11 +30,25 @@ Ningún rol los recibe por defecto: la administración los marca en el editor de
 - Categoría de correo opcional `contacts.agreement-review` («Revisión de acuerdos»): campana del sitio y correo, apta para el resumen diario. Cada persona puede desactivarla en sus preferencias.
 - Comando programado `contacts:send-agreement-reviews`, cada día a las 07:00 en la zona horaria de visualización del sitio.
 - Avisa **una vez por fecha de revisión** de los acuerdos activos o en pausa de organizaciones no archivadas. Lo recibe el responsable si aún puede gestionar contactos; si no, todas las personas con ese permiso. Poner una nueva fecha de revisión es la forma de dar el acuerdo por revisado.
-- Entrega: se reintenta en la siguiente ejecución si no se pudo encolar o nadie podía recibirlo; en los demás casos se envía una vez por fecha, y el aviso de la campana se descarta si el acuerdo se termina o se borra antes.
+- Entrega: se reintenta en la siguiente ejecución si no se pudo encolar o nadie podía recibirlo; en los demás casos se envía una vez por fecha, y no se envía si el acuerdo se termina o se borra antes. La cola solo lleva el id del acuerdo: el título se lee al entregar.
+
+## Datos personales
+
+Dos fuentes del contrato de datos personales del core (`docs/modules/personal-data.md`), sin plazo de conservación propio:
+
+| Fuente | Qué cubre | Al borrar |
+|---|---|---|
+| `contacts.people` | Personas de contacto y su historial, el correo y el teléfono de una organización cuando son de una persona, y lo que las nombra en los demás textos. Se buscan por el correo, con cuenta (solo verificado) o sin ella | Se borra la ficha y se vacía el texto de sus entradas. En los demás textos, su nombre completo, correo y teléfono pasan a "[dato retirado]" |
+| `contacts.team` | Entradas escritas, acuerdos a cargo y vínculos creados por una cuenta | Se quita la cuenta y se queda el resto |
+
+- **Correo compartido** por personas con nombres distintos: no se exporta ni se borra nada, se responde con un motivo neutro y queda un aviso en el registro, sin el correo.
+- **Lo que nadie más tiene**: un nombre o un teléfono que también está en otra ficha no se busca en los textos.
+- Todo lo que guarda el panel pasa por `ContactsWriter`: un formulario abierto antes de un borrado no se guarda, y una cuenta anonimizada no vuelve a quedar como autora ni como responsable.
+- Los avisos de revisión declaran el acuerdo (`contacts.agreement`) y se olvidan si se retira un nombre de su título o se borra.
 
 ## Requisitos
 
-- Core de GuildForge `^3.68`.
+- Core de GuildForge `^3.120.0`.
 - PHP 8.5 o superior, Laravel 13 o superior, Filament 5.
 
 En desarrollo: todavía no hay ninguna versión publicada.

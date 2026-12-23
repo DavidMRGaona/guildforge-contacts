@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Contacts\Infrastructure\PersonalData;
+
+/**
+ * What has to be written for nothing to name a person (contacts#29), by table: id => column => value.
+ */
+final readonly class ContactsChanges
+{
+    /**
+     * @param  array<string, array<string, string|null>>  $organizations
+     * @param  array<string, array<string, string|null>>  $people  the cards of others
+     * @param  array<string, array<string, string|null>>  $agreements
+     * @param  array<string, array<string, string|null>>  $interactions
+     */
+    public function __construct(
+        public array $organizations,
+        public array $people,
+        public array $agreements,
+        public array $interactions,
+    ) {}
+
+    /**
+     * How many texts that are not about the person name them.
+     *
+     * @param  array<int, mixed>  $ownEntries  ids of the entries of the history with them
+     */
+    public function textsOfOthers(array $ownEntries): int
+    {
+        $texts = 0;
+
+        foreach ([$this->organizations, $this->people, $this->agreements, array_diff_key($this->interactions, array_flip($ownEntries))] as $rows) {
+            foreach ($rows as $changes) {
+                $texts += count(array_diff(array_keys($changes), ['email', 'phone']));
+            }
+        }
+
+        return $texts;
+    }
+}

@@ -6,6 +6,7 @@ namespace Modules\Contacts\Tests\Feature;
 
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Modules\Contacts\Domain\Enums\AgreementKind;
 use Modules\Contacts\Domain\Enums\OrganizationType;
@@ -16,9 +17,11 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationMode
 use Modules\Contacts\Notifications\AgreementReviewDueNotification;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\SiteNotifications\AssertsNamedPeople;
 
 final class AgreementReviewDueNotificationTest extends ModuleTestCase
 {
+    use AssertsNamedPeople;
     use InteractsWithModulePanel;
 
     protected ?string $moduleName = 'contacts';
@@ -72,11 +75,40 @@ final class AgreementReviewDueNotificationTest extends ModuleTestCase
         $agreement = $this->agreement();
         $notification = AgreementReviewDueNotification::forAgreement($agreement);
 
+        $this->assertTrue($notification->shouldSend(new UserModel, 'mail'));
+
         $agreement->update(['status' => 'ended']);
         $this->assertNull($notification->toSiteNotification(new UserModel));
+        $this->assertFalse($notification->shouldSend(new UserModel, 'mail'));
 
         $agreement->delete();
         $this->assertNull($notification->toSiteNotification(new UserModel));
+        $this->assertFalse($notification->shouldSend(new UserModel, 'mail'));
+    }
+
+    public function test_a_title_changed_while_it_waited_is_told_as_it_is_now(): void
+    {
+        $agreement = $this->agreement('Taller de Marta García');
+        $notification = AgreementReviewDueNotification::forAgreement($agreement);
+        $agreement->update(['title' => 'Taller de [dato retirado]']);
+        $user = new UserModel(['name' => 'Ana']);
+
+        $this->assertStringNotContainsString('Marta', serialize($notification));
+        $notice = $notification->toSiteNotification($user);
+        $this->assertNotNull($notice);
+        $this->assertStringNotContainsString('Marta', $notice->title);
+        $this->assertStringNotContainsString('Marta', $notification->mailDigestLine($user)->text);
+        $this->assertStringNotContainsString('Marta', $notification->toMail($user)->subject);
+    }
+
+    public function test_the_notice_and_the_digest_line_say_whose_title_they_tell(): void
+    {
+        $agreement = $this->agreement();
+        $notification = AgreementReviewDueNotification::forAgreement($agreement);
+        $reference = PersonReference::of(AgreementModel::NOTICE_REFERENCE, $agreement->id);
+
+        $this->assertNoticeNames([$reference], $notification->toSiteNotification(new UserModel));
+        $this->assertNoticeNames([$reference], $notification->mailDigestLine(new UserModel));
     }
 
     public function test_the_mail_names_the_agreement_and_escapes_what_people_wrote(): void

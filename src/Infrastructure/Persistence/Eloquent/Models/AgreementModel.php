@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Infrastructure\Persistence\Eloquent\Models;
 
+use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeInterface;
@@ -17,6 +19,7 @@ use Illuminate\Support\Carbon;
 use LogicException;
 use Modules\Contacts\Domain\Enums\AgreementKind;
 use Modules\Contacts\Domain\Enums\AgreementStatus;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
 
 /**
  * What the association agreed with an organization and when it is worth looking at again.
@@ -45,6 +48,10 @@ final class AgreementModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+    use TellsWhetherItChanged;
+
+    /** How a notice that says an agreement's title tells it, since people are named in titles (core#1152) */
+    public const string NOTICE_REFERENCE = 'contacts.agreement';
 
     protected $table = 'contacts_agreements';
 
@@ -79,6 +86,22 @@ final class AgreementModel extends Model
                 throw new LogicException('An agreement cannot move to another organization.');
             }
         });
+
+        self::deleted(static fn (self $agreement) => self::forgetNotices([$agreement->id]));
+    }
+
+    /**
+     * What the managers were told of these agreements: with them gone nobody could tell any more whom
+     * their titles named (core#1152).
+     *
+     * @param  array<int, string>  $ids
+     */
+    public static function forgetNotices(array $ids): void
+    {
+        app(NoticesNamingPeopleInterface::class)->forget(array_map(
+            static fn (string $id): PersonReference => PersonReference::of(self::NOTICE_REFERENCE, $id),
+            array_values($ids),
+        ));
     }
 
     protected function casts(): array
@@ -91,6 +114,11 @@ final class AgreementModel extends Model
             'review_on' => 'date:Y-m-d',
             'last_reminded_for' => 'date:Y-m-d',
         ];
+    }
+
+    public static function formColumns(): array
+    {
+        return ['title', 'kind', 'status', 'starts_on', 'ends_on', 'review_on', 'conditions', 'document_url', 'responsible_id'];
     }
 
     /**

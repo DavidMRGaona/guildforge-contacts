@@ -34,7 +34,7 @@ Borrar una persona de contacto la elimina del todo. Sus entradas del historial s
 
 1. Abre la organización y entra en la pestaña **Historial**.
 2. Pulsa **Añadir entrada**, elige el día y el tipo, y escribe **Qué se habló**.
-3. Si fue con alguien concreto o sobre un acuerdo, elige la **Persona** o el **Acuerdo**.
+3. Si fue con alguien concreto o sobre un acuerdo, elige la **Persona** o el **Acuerdo**. La persona elegida puede leer la entrada si pide una copia de sus datos, y si pide el borrado, la entrada se queda sin texto.
 
 ## Crear un acuerdo
 

@@ -1,0 +1,340 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Contacts\Tests\Feature\PersonalData;
+
+use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Domain\PersonalData\PersonalDataErasureOutcome;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Modules\Contacts\Domain\Enums\AgreementKind;
+use Modules\Contacts\Domain\Enums\InteractionKind;
+use Modules\Contacts\Domain\Enums\OrganizationType;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
+use Tests\Support\PersonalData\PersonalDataPerson;
+use Tests\Support\PersonalData\PersonalDataSourceTestCase;
+use Tests\Support\SiteNotifications\AssertsNamedPeople;
+
+final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
+{
+    use AssertsNamedPeople;
+
+    private const string EMAIL = 'marta@example.test';
+
+    protected ?string $moduleName = 'contacts';
+
+    protected function personalDataSource(): PersonalDataSourceInterface
+    {
+        return $this->app->make(PeoplePersonalDataSource::class);
+    }
+
+    protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
+    {
+        $shop = $this->organization(['email' => $person->email, 'phone' => $person->phone, 'notes' => 'Pregunta por '.$person->name()]);
+        $contact = $this->person($shop, [
+            'name' => $person->name(),
+            'role' => 'Encargo de '.$person->firstName,
+            'email' => $person->email,
+            'phone' => $person->phone,
+            'notes' => $person->firstName.' prefiere el correo',
+        ]);
+        $this->entry($shop, ['person_id' => $contact->id, 'body' => 'Con '.$person->firstName.', '.$person->phone]);
+        $this->entry($shop, ['body' => 'Llamar a '.$person->name().' ('.trim($person->email).')']);
+        $shop->agreements()->create([
+            'title' => 'Descuento de '.$person->name(),
+            'kind' => AgreementKind::Discount,
+            'conditions' => 'Lo confirma '.$person->name().' en el '.$person->phone,
+        ]);
+        $this->person($shop, ['name' => 'Otra persona', 'role' => 'Sustituye a '.$person->name(), 'notes' => 'Compañera de '.$person->name()]);
+    }
+
+    protected function personalDataTables(): array
+    {
+        return ['contacts_people', 'contacts_interactions', 'contacts_organizations', 'contacts_agreements'];
+    }
+
+    protected function storesDataOfEmailsWithoutAccount(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function organization(array $attributes = []): OrganizationModel
+    {
+        return OrganizationModel::query()->create($attributes + ['name' => 'Tienda', 'type' => OrganizationType::Shop]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function person(OrganizationModel $organization, array $attributes = []): PersonModel
+    {
+        return $organization->people()->create($attributes + ['name' => 'Marta García']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function entry(OrganizationModel $organization, array $attributes = []): InteractionModel
+    {
+        return $organization->interactions()->create($attributes + [
+            'occurred_on' => '2026-11-10',
+            'kind' => InteractionKind::Meeting,
+            'body' => 'Hablamos del descuento.',
+        ]);
+    }
+
+    private function erase(?PersonalDataSubject $subject = null): PersonalDataErasureDTO
+    {
+        return DB::transaction(fn (): PersonalDataErasureDTO => $this->personalDataSource()->eraseFor($subject ?? PersonalDataSubject::forEmail(self::EMAIL)));
+    }
+
+    private function exported(?PersonalDataSubject $subject = null): string
+    {
+        $export = $this->personalDataSource()->exportFor($subject ?? PersonalDataSubject::forEmail(self::EMAIL));
+
+        return json_encode([$export->data, $export->records], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    public function test_every_column_is_known(): void
+    {
+        // A new column must be looked at: does it hold anything about somebody?
+        $known = [
+            'contacts_organizations' => ['id', 'name', 'type', 'status', 'website', 'email', 'phone', 'address', 'notes', 'created_at', 'updated_at'],
+            'contacts_people' => ['id', 'organization_id', 'name', 'role', 'email', 'phone', 'notes', 'created_at', 'updated_at'],
+            'contacts_interactions' => ['id', 'organization_id', 'occurred_on', 'kind', 'body', 'person_id', 'author_id', 'created_at', 'updated_at', 'agreement_id'],
+            'contacts_agreements' => ['id', 'organization_id', 'title', 'kind', 'status', 'starts_on', 'ends_on', 'review_on', 'conditions', 'document_url', 'responsible_id', 'last_reminded_for', 'created_at', 'updated_at'],
+            'contacts_links' => ['id', 'organization_id', 'agreement_id', 'record_type', 'record_id', 'created_by', 'created_at', 'updated_at'],
+        ];
+
+        $tables = array_values(array_filter(
+            Schema::getTableListing(schemaQualified: false),
+            static fn (string $table): bool => str_starts_with($table, 'contacts_'),
+        ));
+        $this->assertEqualsCanonicalizing(array_keys($known), $tables);
+
+        foreach ($known as $table => $columns) {
+            $this->assertEqualsCanonicalizing($columns, Schema::getColumnListing($table), $table);
+        }
+    }
+
+    public function test_erasing_deletes_the_person_and_empties_their_entries(): void
+    {
+        $shop = $this->organization(['email' => 'info@example.test', 'phone' => '910000000']);
+        $contact = $this->person($shop, ['email' => self::EMAIL]);
+        $theirs = $this->entry($shop, ['person_id' => $contact->id, 'body' => 'Marta está de baja.']);
+        $other = $this->entry($shop, ['body' => 'Marta llamará.']);
+
+        $erasure = $this->erase();
+
+        $this->assertSame(PersonalDataErasureOutcome::Anonymized, $erasure->outcome);
+        $this->assertModelMissing($contact);
+        $theirs->refresh();
+        $this->assertSame('', $theirs->body);
+        $this->assertNull($theirs->person_id);
+        $this->assertSame('2026-11-10', $theirs->occurred_on->format('Y-m-d'));
+        $this->assertSame(InteractionKind::Meeting, $theirs->kind);
+        // A name alone may be anybody's
+        $this->assertSame('Marta llamará.', $other->refresh()->body);
+        $shop->refresh();
+        $this->assertSame(['info@example.test', '910000000'], [$shop->email, $shop->phone]);
+    }
+
+    public function test_only_what_names_the_person_leaves_the_other_texts(): void
+    {
+        $shop = $this->organization(['notes' => "Abre a las 10.\nMARTA GARCIA lleva los pedidos (Marta@Example.test, 612 34 56 78)."]);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '+34 612345678']);
+        $elsewhere = $this->organization(['name' => 'Asociación', 'notes' => 'Recomendada por Marta  García, no por Marta Garcíaz.']);
+
+        $this->erase();
+
+        $this->assertSame("Abre a las 10.\n[dato retirado] lleva los pedidos ([dato retirado], [dato retirado]).", $shop->refresh()->notes);
+        $this->assertSame('Recomendada por [dato retirado], no por Marta Garcíaz.', $elsewhere->refresh()->notes);
+    }
+
+    public function test_an_address_with_no_card_is_found_in_the_texts(): void
+    {
+        $shop = $this->organization(['notes' => 'Escribir a marta@example.test. No a otramarta@example.test ni a marta@example.testing.']);
+
+        $this->assertStringContainsString('1 texto interno', $this->exported());
+        $this->assertStringNotContainsString('Escribir a', $this->exported());
+        $this->assertSame(PersonalDataErasureOutcome::Anonymized, $this->erase()->outcome);
+        $this->assertSame('Escribir a [dato retirado]. No a otramarta@example.test ni a marta@example.testing.', $shop->refresh()->notes);
+        $this->assertTrue($this->personalDataSource()->exportFor(PersonalDataSubject::forEmail(self::EMAIL))->isEmpty());
+    }
+
+    public function test_the_same_person_in_two_organizations_is_one_person(): void
+    {
+        $this->person($this->organization(), ['email' => self::EMAIL]);
+        $this->person($this->organization(['name' => 'Asociación']), ['name' => 'marta  garcia', 'email' => 'MARTA@example.test ']);
+
+        $exported = $this->exported();
+        $this->assertStringContainsString('Tienda', $exported);
+        $this->assertStringContainsString('Asociación', $exported);
+
+        $this->erase();
+        $this->assertSame(0, PersonModel::query()->count());
+    }
+
+    public function test_an_address_several_people_share_is_nobodys(): void
+    {
+        $shop = $this->organization(['email' => 'tienda@example.test', 'notes' => 'tienda@example.test']);
+        $first = $this->person($shop, ['email' => 'tienda@example.test', 'notes' => 'Lleva los pedidos']);
+        $this->person($shop, ['name' => 'Pedro Ruiz', 'email' => 'Tienda@example.test']);
+        $entry = $this->entry($shop, ['person_id' => $first->id]);
+        $before = $this->everything();
+        $subject = PersonalDataSubject::forEmail('tienda@example.test');
+
+        $logged = [];
+        Log::listen(function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message->message.json_encode($message->context);
+        });
+
+        $exported = $this->exported($subject);
+        foreach (['Marta', 'Pedro', 'pedidos', 'descuento'] as $private) {
+            $this->assertStringNotContainsString($private, $exported);
+        }
+        $this->assertStringContainsString('Escribe a la asociación', $exported);
+
+        $erasure = $this->erase($subject);
+        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $erasure->outcome);
+        $this->assertStringContainsString('no se cambia ninguna', (string) $erasure->retentionReason);
+        $this->assertSame($before, $this->everything());
+        $this->assertSame('Hablamos del descuento.', $entry->refresh()->body);
+
+        // For whoever keeps the contacts to look into, without saying whose address it is
+        $warnings = implode("\n", array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
+        $this->assertNotSame('', $warnings);
+        $this->assertStringNotContainsString('example.test', $warnings);
+    }
+
+    /**
+     * @return array<string, array<int, array<mixed>>>
+     */
+    private function everything(): array
+    {
+        $rows = [];
+        foreach ($this->personalDataTables() as $table) {
+            $rows[$table] = array_map(static fn (object $row): array => (array) $row, DB::table($table)->orderBy('id')->get()->all());
+        }
+
+        return $rows;
+    }
+
+    public function test_the_contact_details_of_who_works_alone_are_theirs(): void
+    {
+        $alone = $this->organization(['name' => 'Ilustración', 'email' => 'Marta@example.test', 'phone' => '600 11 22 33', 'address' => 'Calle Mayor, 1']);
+        $busy = $this->organization(['name' => 'Librería', 'email' => self::EMAIL, 'phone' => '910000000']);
+        $this->person($busy, ['name' => 'Pedro Ruiz']);
+
+        $exported = $this->exported();
+        $this->assertStringContainsString('600 11 22 33', $exported);
+        $this->assertStringNotContainsString('910000000', $exported);
+        $this->assertStringNotContainsString('Pedro', $exported);
+
+        $this->assertSame(PersonalDataErasureOutcome::Anonymized, $this->erase()->outcome);
+
+        $alone->refresh();
+        $this->assertSame(['Ilustración', null, null, 'Calle Mayor, 1'], [$alone->name, $alone->email, $alone->phone, $alone->address]);
+        // Somebody else answers there, and nothing says the telephone is of whoever has the address
+        $busy->refresh();
+        $this->assertSame([null, '910000000'], [$busy->email, $busy->phone]);
+    }
+
+    public function test_the_telephone_of_the_organization_goes_when_it_is_the_persons(): void
+    {
+        $shop = $this->organization(['email' => 'info@example.test', 'phone' => '0034 612-345-678']);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '612345678']);
+
+        $this->erase();
+
+        $shop->refresh();
+        $this->assertSame(['info@example.test', null], [$shop->email, $shop->phone]);
+    }
+
+    public function test_a_name_or_telephone_somebody_else_has_too_stays(): void
+    {
+        $shop = $this->organization(['phone' => '910000000', 'notes' => 'Marta García, 910000000']);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '910000000']);
+        $namesake = $this->person($shop, ['email' => 'otra@example.test', 'phone' => '910 000 000']);
+
+        $this->erase();
+
+        $this->assertModelExists($namesake);
+        $shop->refresh();
+        $this->assertSame(['910000000', 'Marta García, 910000000'], [$shop->phone, $shop->notes]);
+    }
+
+    public function test_the_copy_says_everything_about_the_person_and_nothing_about_the_others(): void
+    {
+        $shop = $this->organization(['notes' => 'Nota interna de la tienda']);
+        $contact = $this->person($shop, ['role' => 'Encargada', 'email' => self::EMAIL, 'phone' => '612345678', 'notes' => 'Prefiere el correo. Avisa a Pedro Ruiz']);
+        $this->person($shop, ['name' => 'Pedro Ruiz', 'email' => 'pedro@example.test', 'phone' => '699 111 222']);
+        $author = UserModel::factory()->create(['name' => 'Quien Escribe', 'display_name' => 'Quien Escribe']);
+        $this->entry($shop, ['person_id' => $contact->id, 'author_id' => $author->id, 'body' => 'Marta y Pedro Ruiz (pedro@example.test, 699111222) aceptan.']);
+        $this->entry($shop, ['body' => 'Una entrada sin persona']);
+
+        $exported = $this->exported();
+
+        foreach (['Marta García', 'Encargada', self::EMAIL, '612345678', 'Prefiere el correo', 'Tienda', '10/11/2026', '2026-11-10', 'Reunión', 'aceptan'] as $theirs) {
+            $this->assertStringContainsString($theirs, $exported);
+        }
+        foreach (['Pedro', 'pedro@', '699', 'Quien Escribe', 'Nota interna de la tienda', 'sin persona', $contact->id, $shop->id] as $private) {
+            $this->assertStringNotContainsString($private, $exported);
+        }
+    }
+
+    public function test_an_account_without_a_verified_address_finds_nothing(): void
+    {
+        $contact = $this->person($this->organization(), ['email' => self::EMAIL]);
+        $subject = PersonalDataSubject::forAccount((string) UserModel::factory()->create()->id);
+
+        $this->assertTrue($this->personalDataSource()->exportFor($subject)->isEmpty());
+        $this->assertSame(PersonalDataErasureOutcome::Erased, $this->erase($subject)->outcome);
+        $this->assertModelExists($contact);
+    }
+
+    public function test_the_notices_about_an_agreement_that_named_the_person_go(): void
+    {
+        $shop = $this->organization();
+        $this->person($shop, ['email' => self::EMAIL]);
+        $named = $shop->agreements()->create(['title' => 'Taller de Marta García', 'kind' => AgreementKind::Other]);
+        $other = $shop->agreements()->create(['title' => 'Descuento', 'kind' => AgreementKind::Discount, 'conditions' => 'Lo lleva Marta García']);
+        $gone = PersonReference::of(AgreementModel::NOTICE_REFERENCE, $named->id);
+        $stays = PersonReference::of(AgreementModel::NOTICE_REFERENCE, $other->id);
+        $this->keepNoticesNaming($gone);
+        $this->keepNoticesNaming($stays);
+
+        $this->erase();
+
+        $this->assertNoNoticeNames($gone);
+        $this->assertSame([1, 1], $this->noticesNaming($stays));
+        $this->assertSame('Taller de [dato retirado]', $named->refresh()->title);
+        $this->assertSame('Lo lleva [dato retirado]', $other->refresh()->conditions);
+    }
+
+    public function test_a_title_that_grows_still_fits(): void
+    {
+        $shop = $this->organization();
+        $this->person($shop, ['name' => 'Al Bo', 'email' => self::EMAIL]);
+        $agreement = $shop->agreements()->create(['title' => str_repeat('x', 249).' Al Bo', 'kind' => AgreementKind::Other]);
+
+        $this->erase();
+
+        $this->assertLessThanOrEqual(255, mb_strlen($agreement->refresh()->title));
+        $this->assertStringNotContainsString('Al Bo', $agreement->title);
+    }
+}

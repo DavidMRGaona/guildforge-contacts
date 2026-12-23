@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Modules\Contacts\Domain\Enums\InteractionKind;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
 
 /**
  * One line of the history with an organization: what was talked about, on which day and with whom.
@@ -35,6 +36,7 @@ final class InteractionModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+    use TellsWhetherItChanged;
 
     protected $table = 'contacts_interactions';
 
@@ -58,6 +60,11 @@ final class InteractionModel extends Model
             'occurred_on' => 'date',
             'kind' => InteractionKind::class,
         ];
+    }
+
+    public static function formColumns(): array
+    {
+        return ['occurred_on', 'kind', 'body', 'person_id', 'agreement_id'];
     }
 
     /**

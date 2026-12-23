@@ -73,6 +73,8 @@ return [
     ],
 
     'hints' => [
+        'person_notes' => 'La persona puede leer estas notas si pide una copia de sus datos. No escribas aquí datos de otras personas.',
+        'body' => 'Si eliges una persona, podrá leer este texto si pide una copia de sus datos.',
         'review_on' => 'Cuándo conviene volver a mirar el acuerdo. Se avisa una vez por fecha. Poner una nueva es el gesto de "lo he revisado".',
         'responsible' => 'Solo personas con permiso para gestionar contactos.',
         'responsible_lost' => ':name ya no puede gestionar contactos. Los avisos de revisión van a todas las personas que sí pueden. Elige a otra persona si quieres que vuelva a haber un responsable.',
@@ -80,6 +82,10 @@ return [
         'document_url' => 'Enlace seguro (https) al documento firmado o a la carpeta donde está.',
     ],
 
+    'changed' => [
+        'title' => 'No se ha guardado',
+        'body' => 'Alguien ha cambiado o borrado estos datos desde que los abriste. Copia lo que necesites y recarga la página para ver cómo están.',
+    ],
     'validation' => [
         'responsible' => 'Elige a una persona que pueda gestionar contactos.',
         'document_url' => 'El enlace debe empezar por https://.',
@@ -150,6 +156,7 @@ return [
         'person' => 'Persona',
         'author' => 'Autor',
         'body' => 'Qué se habló',
+        'body_erased' => 'Texto retirado',
         'no_person' => 'Sin persona concreta',
         'agreement' => 'Acuerdo',
         'no_agreement' => 'Sin acuerdo concreto',

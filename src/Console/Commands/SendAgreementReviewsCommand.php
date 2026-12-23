@@ -53,7 +53,8 @@ final class SendAgreementReviewsCommand extends Command
                 $failed++;
                 Log::error('Could not send the review reminder of an agreement.', [
                     'agreement_id' => $agreement->id,
-                    'exception' => $exception->getMessage(),
+                    // Never its message: that of a query holds titles and names
+                    'exception' => $exception::class,
                 ]);
             }
         }

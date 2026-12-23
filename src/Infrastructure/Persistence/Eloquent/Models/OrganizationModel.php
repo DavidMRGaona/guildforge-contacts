@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
 use Modules\Contacts\Domain\Enums\OrganizationType;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
 
 /**
  * An outside organization the association deals with. Deleting it deletes everything that hangs
@@ -38,6 +39,7 @@ final class OrganizationModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+    use TellsWhetherItChanged;
 
     protected $table = 'contacts_organizations';
 
@@ -60,12 +62,23 @@ final class OrganizationModel extends Model
         'status' => 'active',
     ];
 
+    protected static function booted(): void
+    {
+        // Its agreements go through the database's cascade, which tells nobody
+        self::deleting(static fn (self $organization) => AgreementModel::forgetNotices($organization->agreements()->pluck('id')->all()));
+    }
+
     protected function casts(): array
     {
         return [
             'type' => OrganizationType::class,
             'status' => OrganizationStatus::class,
         ];
+    }
+
+    public static function formColumns(): array
+    {
+        return ['name', 'type', 'website', 'email', 'phone', 'address', 'notes'];
     }
 
     /**
