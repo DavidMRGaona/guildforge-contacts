@@ -58,20 +58,30 @@ final readonly class ContactsEraser
      */
     public function eraseArchivedCard(PersonModel $person, ArchivedPeopleRetention $retention): bool
     {
-        $goes = false;
-        $rows = $this->sharing($person)->with(new HeldRows([$person->organization_id], [$person->id]));
+        // All its people: what is theirs in the organization is told apart with everybody there
+        $people = PersonModel::query()->where('organization_id', $person->organization_id)->pluck('id')->all();
+        $rows = $this->sharing($person)->with(new HeldRows([$person->organization_id], [$person->id, ...array_values($people)]));
 
-        $this->eraseContacts(static function () use ($person, $retention, &$goes): ?ContactsOfSubject {
-            $organization = OrganizationModel::query()->find($person->organization_id);
-            $contacts = $organization instanceof OrganizationModel && $retention->isOver($organization)
-                ? ContactsOfSubject::ofArchivedCard($person)
-                : null;
-            $goes = $contacts?->people->isNotEmpty() ?? false;
+        return DB::transaction(function () use ($person, $retention, $rows): bool {
+            $goes = false;
 
-            return $contacts;
-        }, $rows);
+            $this->eraseContacts(static function () use ($person, $retention, &$goes): ?ContactsOfSubject {
+                $organization = OrganizationModel::query()->find($person->organization_id);
+                $contacts = $organization instanceof OrganizationModel && $retention->isOver($organization)
+                    ? ContactsOfSubject::ofArchivedCard($person, $organization)
+                    : null;
+                $goes = $contacts?->people->isNotEmpty() ?? false;
 
-        return $goes;
+                return $contacts;
+            }, $rows);
+
+            if ($goes) {
+                // With the card or not at all: whoever goes later, tonight or another night, leaves them alone
+                OrganizationModel::query()->whereKey($person->organization_id)->toBase()->update(['details_settled' => true]);
+            }
+
+            return $goes;
+        });
     }
 
     /** Whoever is left with the same address is marked when the card goes */

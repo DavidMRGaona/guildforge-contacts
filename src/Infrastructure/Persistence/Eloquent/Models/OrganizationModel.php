@@ -34,6 +34,7 @@ use Modules\Contacts\Infrastructure\PersonalData\SharedAddresses;
  * @property Carbon|null $last_movement_at of an archived one: when it was archived, or the last note or person since; empty when it was archived before this was kept
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property bool $details_settled whether what of its email and phone was of its people is already out, once their time was over
  * @property-read Collection<int, PersonModel> $people
  * @property-read Collection<int, InteractionModel> $interactions
  * @property-read Collection<int, AgreementModel> $agreements
@@ -73,6 +74,7 @@ final class OrganizationModel extends Model
         self::saving(static function (self $organization): void {
             if ($organization->isDirty('status')) {
                 $organization->last_movement_at = $organization->status === OrganizationStatus::Archived ? now() : null;
+                $organization->details_settled = false;
             }
         });
 
@@ -97,6 +99,7 @@ final class OrganizationModel extends Model
             'type' => OrganizationType::class,
             'status' => OrganizationStatus::class,
             'last_movement_at' => 'datetime',
+            'details_settled' => 'boolean',
         ];
     }
 

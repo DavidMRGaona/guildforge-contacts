@@ -18,6 +18,7 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
 use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
 use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Privacy\FakeRetentionPolicy;
 
@@ -106,6 +107,83 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
         $this->assertDatabaseCount('contacts_people', 0);
     }
 
+    /** What two of its people have is of the organization, whoever goes first */
+    public function test_a_telephone_several_of_its_people_answer_stays(): void
+    {
+        $shop = $this->organization('Tienda', '910000000 / 612345678 / 699111222');
+        $this->withTheSwitchboard($shop, 'Marta García', '612345678');
+        $this->withTheSwitchboard($shop, 'Luis Gómez', '699111222');
+        $this->archive($shop);
+
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame([self::GENERAL, '910000000'], $this->details($shop));
+    }
+
+    /** The second one alone the next night does not make it theirs, whoever is left for it */
+    #[DataProvider('whoeverIsLeft')]
+    public function test_a_run_cut_half_way_still_leaves_it_the_next_night(string $left): void
+    {
+        $shop = $this->organization('Tienda', '910000000 / 612345678 / 699111222');
+        $this->withTheSwitchboard($shop, 'Marta García', '612345678');
+        $this->withTheSwitchboard($shop, 'Luis Gómez', '699111222');
+        $this->archive($shop);
+        PersonModel::deleting(static function (PersonModel $person) use ($left): void {
+            // Only the first night
+            if ($person->name === $left && now()->isBefore('2029-03-05')) {
+                throw new RuntimeException('Cut');
+            }
+        });
+
+        $this->eraseAfter('2029-03-04', succeeds: false);
+        $this->assertSame([$left], PersonModel::query()->pluck('name')->all());
+
+        $this->eraseAfter('2029-03-05');
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame([self::GENERAL, '910000000'], $this->details($shop));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function whoeverIsLeft(): iterable
+    {
+        yield 'the last one' => ['Luis Gómez'];
+        yield 'the first one' => ['Marta García'];
+    }
+
+    public function test_in_use_again_and_archived_later_its_details_are_looked_at_again(): void
+    {
+        $shop = $this->organization('Tienda', '910000000');
+        $this->marta($shop);
+        $this->archive($shop);
+        $this->eraseAfter('2029-03-04');
+
+        app(OrganizationArchiveServiceInterface::class)->unarchive($shop->refresh());
+        $shop->update(['email' => self::GENERAL, 'phone' => '910000000 / 612345678']);
+        $this->marta($shop);
+        $this->archive($shop);
+        $this->eraseAfter('2031-03-05');
+
+        $this->assertSame([null, '910000000'], $this->details($shop));
+    }
+
+    public function test_somebody_added_after_a_run_cut_half_way_leaves_no_telephone_behind(): void
+    {
+        $shop = $this->organization('Tienda', '910000000');
+        $this->marta($shop);
+        $this->archive($shop);
+        $this->eraseAfter('2029-03-04');
+        $shop->refresh()->update(['phone' => '910000000 / 699111222']);
+        $shop->people()->create(['name' => 'Luis Gómez', 'phone' => '699111222']);
+
+        $this->eraseAfter('2031-03-05');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame([null, '910000000'], $this->details($shop));
+    }
+
     /** Two people with the same name and different addresses are two people */
     public function test_a_telephone_a_namesake_answers_too_stays(): void
     {
@@ -183,17 +261,22 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
         return $organization->people()->create(['name' => 'Marta García', 'email' => self::GENERAL, 'phone' => '612345678']);
     }
 
+    private function withTheSwitchboard(OrganizationModel $organization, string $name, string $own): PersonModel
+    {
+        return $organization->people()->create(['name' => $name, 'email' => self::GENERAL, 'phone' => "910000000 / {$own}"]);
+    }
+
     private function archive(OrganizationModel $organization): void
     {
         app(OrganizationArchiveServiceInterface::class)->archive($organization);
     }
 
-    private function eraseAfter(string $day): void
+    private function eraseAfter(string $day, bool $succeeds = true): void
     {
         $this->travelTo(CarbonImmutable::parse("{$day} 03:30", 'Europe/Madrid'));
         $command = $this->artisan('contacts:erase-archived-people');
         $this->assertInstanceOf(PendingCommand::class, $command);
-        $command->assertSuccessful()->run();
+        $command->assertExitCode($succeeds ? 0 : 1)->run();
     }
 
     /**

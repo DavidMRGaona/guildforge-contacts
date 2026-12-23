@@ -27,7 +27,7 @@ final readonly class ContactsOfSubject
      * @param  ContactDetails  $ofOthers  what only the other people have
      * @param  string|null  $archivedOrganizationId  the only organization whose address and telephones may
      *                                               change, when nobody asked for it: its time is over
-     * @param  ContactDetails|null  $ofArchivedOrganization  what is taken out of them there
+     * @param  list<ContactDetails>  $ofItsPeople  what is taken out of them there, by person
      */
     private function __construct(
         public Collection $people,
@@ -35,7 +35,7 @@ final readonly class ContactsOfSubject
         public ContactDetails $ofOthers,
         private bool $shared,
         private ?string $archivedOrganizationId = null,
-        private ?ContactDetails $ofArchivedOrganization = null,
+        private array $ofItsPeople = [],
     ) {}
 
     public static function withAddress(#[SensitiveParameter] string $email): self
@@ -63,30 +63,42 @@ final readonly class ContactsOfSubject
     /**
      * One card of an archived organization whose time is over (contacts#37). Nobody asked for it, so the
      * address and the telephones of every other organization stay, even when they are the same: one in use
-     * would lose how to reach it, and an archived one has a time of its own. In theirs, only what is of that
-     * person goes, and what only another card of the same person has too is still theirs: the one that is
-     * erased last no longer comes back here for it.
+     * would lose how to reach it, and an archived one has a time of its own. In theirs only what is of one
+     * person goes, and what several have is of the organization.
+     *
+     * That is looked at once, for all its people together, when the first of them goes: with fewer left,
+     * what they shared would look like the last one's, on this run or on the next night's.
      */
-    public static function ofArchivedCard(PersonModel $person): self
+    public static function ofArchivedCard(PersonModel $person, OrganizationModel $organization): self
     {
         $card = self::ofCard($person);
-        $itself = ContactDetails::of(null, $card->people);
-        // As it is now, not as whoever calls read it
-        $current = $card->people->first() ?? $person;
-        $somebodyElse = PersonModel::query()
-            ->whereKeyNot($person->id)
-            ->get(['id', 'name', 'email', 'phone'])
-            ->reject(static fn (PersonModel $other): bool => self::isTheSame($other, $current));
 
         return new self(
             $card->people,
             $card->theirs,
             $card->ofOthers,
             false,
-            $person->organization_id,
-            ($card->people->contains('email_is_shared', true) ? $itself->withoutAddresses() : $itself)
-                ->apartFrom(ContactDetails::of(null, $somebodyElse)),
+            $organization->id,
+            $organization->details_settled ? [] : self::ofEachPersonOf($organization),
         );
+    }
+
+    /**
+     * What only each of its people has. Another card of the same person, here or elsewhere, is not somebody
+     * else: the one erased last no longer comes back here for it.
+     *
+     * @return list<ContactDetails>
+     */
+    private static function ofEachPersonOf(OrganizationModel $organization): array
+    {
+        $everybody = PersonModel::query()->get(['id', 'organization_id', 'name', 'email', 'email_is_shared', 'phone']);
+
+        return array_values($everybody->where('organization_id', $organization->id)->map(static function (PersonModel $person) use ($everybody): ContactDetails {
+            $theirs = ContactDetails::of(null, [$person]);
+
+            return ($person->email_is_shared ? $theirs->withoutAddresses() : $theirs)
+                ->apartFrom(ContactDetails::of(null, $everybody->reject(static fn (PersonModel $other): bool => self::isTheSame($other, $person))));
+        })->all());
     }
 
     /** The same name with two different addresses is two people */
@@ -125,14 +137,19 @@ final readonly class ContactsOfSubject
             return $changes;
         }
 
-        $theirs = $this->ofArchivedOrganization ?? $this->theirs;
+        $email = $organization->email;
+        $phone = $onRequest && $this->isAlone($organization) ? null : $organization->phone;
 
-        if ($theirs->hasAddress($organization->email)) {
-            $changes['email'] = null;
+        foreach ($onRequest ? [$this->theirs] : $this->ofItsPeople as $theirs) {
+            $email = $theirs->hasAddress($email) ? null : $email;
+            $phone = filled($phone) ? $theirs->takeOutOfTelephones($phone) : $phone;
+        }
+
+        if ($email !== $organization->email) {
+            $changes['email'] = $email;
         }
 
         if (filled($organization->phone)) {
-            $phone = $onRequest && $this->isAlone($organization) ? null : $theirs->takeOutOfTelephones($organization->phone);
 
             if ($phone !== $organization->phone) {
                 $changes['phone'] = $phone;

@@ -59,7 +59,11 @@ final class PersonModel extends Model
 
     protected static function booted(): void
     {
-        self::created(static fn (self $person) => OrganizationModel::moved($person->organization_id, now()));
+        self::created(static function (self $person): void {
+            OrganizationModel::moved($person->organization_id, now());
+            // Theirs may be there too
+            OrganizationModel::query()->whereKey($person->organization_id)->where('details_settled', true)->toBase()->update(['details_settled' => false]);
+        });
 
         self::updated(static function (self $person): void {
             $before = $person->getOriginal('email');
