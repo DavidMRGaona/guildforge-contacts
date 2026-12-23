@@ -90,7 +90,7 @@ Es lo que toca con un correo compartido o con una ficha sin correo:
 
 1. Comprueba con la persona quién es.
 2. Antes de borrar nada, mira en la pestaña **Historial** las entradas en las que está elegida, por si hay algo que quieras conservar sin sus datos. Después ya no se sabrá cuáles eran.
-3. En **Personas de contacto**, elige **Borrar** en su ficha y marca **Borrar también sus datos del historial y de los textos**. Sin esa opción solo se borra la ficha.
+3. En **Personas de contacto**, elige **Borrar** en su ficha y marca **Borrar también sus datos del historial y de los textos**. Sin esa opción solo se borra la ficha. Un correo que también use otra persona no se quita de los textos.
 4. Revisa lo que el sitio no toca.
 
 > [!IMPORTANT]
