@@ -6,7 +6,9 @@ namespace Modules\Contacts\Notifications;
 
 use App\Application\Mail\Contracts\HasMailCategory;
 use App\Application\Mail\Contracts\HasMailDigestLine;
+use App\Application\Mail\Contracts\HasMailSubject;
 use App\Application\Mail\DTOs\MailDigestLineDTO;
+use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Notifications\Support\EscapesMarkdown;
@@ -16,6 +18,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Modules\Contacts\ContactsServiceProvider;
 use Modules\Contacts\Filament\Resources\AgreementResource;
+use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 
 /**
@@ -23,7 +26,7 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
  * plain values (the notification is queued) and checks, when the bell notice is delivered,
  * that the agreement still exists and is still open.
  */
-final class AgreementReviewDueNotification extends Notification implements HasMailCategory, HasMailDigestLine, HasSiteNotification, ShouldQueue
+final class AgreementReviewDueNotification extends Notification implements HasMailCategory, HasMailDigestLine, HasMailSubject, HasSiteNotification, ShouldQueue
 {
     use Queueable;
 
@@ -49,6 +52,11 @@ final class AgreementReviewDueNotification extends Notification implements HasMa
     public function mailCategory(): string
     {
         return ContactsServiceProvider::MAIL_AGREEMENT_REVIEW;
+    }
+
+    public function mailSubject(): MailSubjectDTO
+    {
+        return AgreementMailSubject::of($this->agreementId, $this->title);
     }
 
     /**

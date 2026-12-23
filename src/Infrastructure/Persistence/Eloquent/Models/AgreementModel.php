@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
 use LogicException;
 use Modules\Contacts\Domain\Enums\AgreementKind;
 use Modules\Contacts\Domain\Enums\AgreementStatus;
+use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
 
 /**
  * What the association agreed with an organization and when it is worth looking at again.
@@ -78,6 +79,10 @@ final class AgreementModel extends Model
             if ($agreement->isDirty('organization_id')) {
                 throw new LogicException('An agreement cannot move to another organization.');
             }
+        });
+
+        self::deleted(static function (self $agreement): void {
+            AgreementMailSubject::forget($agreement->id);
         });
     }
 
