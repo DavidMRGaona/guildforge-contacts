@@ -32,9 +32,13 @@ Sus datos se borran solos cuando pasa el plazo que la administración elige en *
 - **Se borra** lo mismo que cuando lo pide la persona: su ficha, el texto de las entradas del historial en las que está elegida, y su nombre completo, su correo y su teléfono de los demás textos. No se puede deshacer.
 - **Se queda** la organización, con sus acuerdos y sus vínculos.
 - **Para que no pase**, desarchívala: deja de contar. Si la vuelves a archivar, empieza de cero. Una anotación o una persona nueva también vuelven a empezar la cuenta, para todas las de la organización. Cambiar una ficha que ya estaba no.
+- **La fecha nunca se adelanta** al quitar cosas: borrar la última anotación o a la última persona la deja como estaba. Una anotación cuenta desde el día en que se escribe, aunque lleve una fecha posterior.
 - Las que ya estaban archivadas antes de que existiera este borrado cuentan desde la primera noche con él, no desde antes.
 
-Si la persona también tiene ficha en una organización sin archivar, esa ficha no se toca.
+Si la persona también tiene ficha en una organización sin archivar, **esa ficha se queda** con los datos que tenga. Los textos cambian en todas las organizaciones, también en las que están en uso: se quita lo que ya no esté en ninguna otra ficha. Por ejemplo:
+
+- Si en la ficha borrada tenía otro correo, ese correo antiguo se quita de las notas y del historial de la organización en uso.
+- Si no tiene ninguna otra ficha, su nombre completo, su correo y su teléfono se quitan de todos los textos que la nombren.
 
 ## Historial
 

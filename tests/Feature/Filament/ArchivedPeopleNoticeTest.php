@@ -67,7 +67,7 @@ final class ArchivedPeopleNoticeTest extends ModuleTestCase
             ->assertMountedActionModalSee('cuando pase el plazo elegido en "Privacidad"')
             ->callMountedAction();
 
-        $this->assertNotNull($this->shop->refresh()->archived_at);
+        $this->assertNotNull($this->shop->refresh()->last_movement_at);
     }
 
     public function test_the_page_of_an_archived_one_keeps_saying_it(): void

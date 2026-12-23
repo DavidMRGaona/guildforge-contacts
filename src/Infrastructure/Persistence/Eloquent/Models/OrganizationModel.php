@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Contacts\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -30,7 +31,7 @@ use Modules\Contacts\Infrastructure\PersonalData\SharedAddresses;
  * @property string|null $phone
  * @property string|null $address
  * @property string|null $notes
- * @property Carbon|null $archived_at since when it is archived; empty too when it was before this was kept
+ * @property Carbon|null $last_movement_at of an archived one: when it was archived, or the last note or person since; empty when it was archived before this was kept
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, PersonModel> $people
@@ -67,10 +68,11 @@ final class OrganizationModel extends Model
 
     protected static function booted(): void
     {
-        // Whoever archives it, and however: its people are kept for some time counted from here
+        // Whoever archives it, and however: its people are kept for some time counted from here. In use
+        // again, it stops
         self::saving(static function (self $organization): void {
             if ($organization->isDirty('status')) {
-                $organization->archived_at = $organization->status === OrganizationStatus::Archived ? now() : null;
+                $organization->last_movement_at = $organization->status === OrganizationStatus::Archived ? now() : null;
             }
         });
 
@@ -94,8 +96,23 @@ final class OrganizationModel extends Model
         return [
             'type' => OrganizationType::class,
             'status' => OrganizationStatus::class,
-            'archived_at' => 'datetime',
+            'last_movement_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Something happened with an archived organization: its people are kept counting from then. It never goes
+     * back, so taking away what happened does not bring their erasure forward (contacts#37). One archived
+     * nobody knows when waits for the night that starts to count it.
+     */
+    public static function moved(string $id, DateTimeInterface $moment): void
+    {
+        self::query()
+            ->whereKey($id)
+            ->where('status', OrganizationStatus::Archived->value)
+            ->where('last_movement_at', '<', $moment)
+            ->toBase()
+            ->update(['last_movement_at' => $moment]);
     }
 
     public static function formColumns(): array

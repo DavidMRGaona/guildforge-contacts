@@ -59,6 +59,8 @@ final class PersonModel extends Model
 
     protected static function booted(): void
     {
+        self::created(static fn (self $person) => OrganizationModel::moved($person->organization_id, now()));
+
         self::updated(static function (self $person): void {
             $before = $person->getOriginal('email');
 

@@ -51,8 +51,8 @@ Dos fuentes del contrato de datos personales del core (`docs/modules/personal-da
 
 Comando programado `contacts:erase-archived-people`, cada día a las 03:30 en la zona horaria de visualización del sitio. Borra a las personas de las organizaciones archivadas cuando pasa el plazo `archived_contacts` de la página "Privacidad" del core (`docs/modules/retention-policy.md`), que se lee en cada pasada. Si no se puede leer, no borra nada.
 
-- **Desde cuándo cuenta**: lo más reciente entre `contacts_organizations.archived_at`, la última entrada del historial (el día en que se escribió o el que dice, el que sea posterior) y la última persona añadida. Ese día cuenta entero, en la zona de visualización. `ArchivedPeopleRetention` es la única que lo calcula, para la tarea y para lo que dice el panel.
-- **`archived_at`** lo pone y lo quita el modelo al cambiar el estado. En las que ya estaban archivadas está vacío: la primera pasada apunta su propio momento, así que cuentan desde entonces y nunca se borra antes de tiempo.
+- **Desde cuándo cuenta**: `contacts_organizations.last_movement_at`, que guarda lo último que ha pasado en una organización archivada: el archivado, una anotación o una persona añadida. Lo escriben los modelos, solo hacia delante: borrar una anotación o a una persona no adelanta nada, y desarchivar lo vacía. Una anotación cuenta desde el día en que se escribe, aunque lleve una fecha posterior. Ese día cuenta entero, en la zona de visualización. `ArchivedPeopleRetention` es la única que calcula el día del borrado, para la tarea y para lo que dice el panel.
+- **Las que ya estaban archivadas** lo tienen vacío: la primera pasada apunta su propio momento, así que cuentan desde entonces y nunca se borra antes de tiempo.
 - **Qué borra**: lo mismo que `contacts.people`, ficha a ficha (`ContactsEraser::eraseArchivedCard()`), cada una en su transacción. Con las filas ya bloqueadas vuelve a comprobar que sigue archivada y que el plazo ha pasado. Una que falla no para a las demás.
 - En el registro, solo números e ids.
 

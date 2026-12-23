@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Contacts\Tests\Feature\Console;
 
 use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Enums\RetentionUnit;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
@@ -21,6 +22,9 @@ use Modules\Contacts\Console\Commands\EraseArchivedPeopleCommand;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
+use Modules\Contacts\Infrastructure\Privacy\ArchivedPeopleRetention;
+use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Modules\ModuleTestCase;
@@ -85,7 +89,8 @@ final class EraseArchivedPeopleCommandTest extends ModuleTestCase
         yield 'archived early in the day' => ['2027-03-03 00:10', null, '2029-03-04'];
         yield 'a note after archiving' => ['2027-03-03 12:00', ['2027-06-15 10:00', '2027-06-15'], '2029-06-16'];
         yield 'an old conversation written later' => ['2027-03-03 12:00', ['2027-06-15 10:00', '2027-02-01'], '2029-06-16'];
-        yield 'a conversation dated after it was written' => ['2027-03-03 12:00', ['2027-03-04 10:00', '2027-06-20'], '2029-06-21'];
+        yield 'a day still to come counts as the one it was written' => ['2027-03-03 12:00', ['2027-03-04 10:00', '2206-06-20'], '2029-03-05'];
+        yield 'a day still to come from before archiving' => ['2027-03-03 12:00', ['2027-02-15 10:00', '2206-06-20'], '2029-03-04'];
         yield 'a note before archiving' => ['2027-03-03 12:00', ['2027-02-15 10:00', '2027-02-15'], '2029-03-04'];
         yield 'a leap day' => ['2028-02-29 12:00', null, '2030-03-01'];
     }
@@ -128,6 +133,69 @@ final class EraseArchivedPeopleCommandTest extends ModuleTestCase
         $this->assertDatabaseCount('contacts_people', 0);
     }
 
+    /**
+     * What is taken away never brings the erasure forward, let alone to that same night.
+     *
+     * @return iterable<string, array{Closure(self): void}>
+     */
+    public static function removals(): iterable
+    {
+        yield 'the last note' => [static function (self $test): void {
+            $test->shop->interactions()->orderByDesc('created_at')->firstOrFail()->delete();
+        }];
+        yield 'the last person' => [static function (self $test): void {
+            app(ContactsWriter::class)->deletePerson($test->shop->people()->where('name', 'Luis Gómez')->firstOrFail(), false);
+        }];
+        yield 'the last person, from every text' => [static function (self $test): void {
+            app(ContactsWriter::class)->deletePerson($test->shop->people()->where('name', 'Luis Gómez')->firstOrFail(), true);
+        }];
+        yield 'the last person, who asked for it' => [static function (): void {
+            DB::transaction(static fn () => app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail('luis@example.test')));
+        }];
+    }
+
+    /**
+     * @param  Closure(self): void  $remove
+     */
+    #[DataProvider('removals')]
+    public function test_taking_something_away_never_brings_it_forward(Closure $remove): void
+    {
+        $this->archiveOn('2027-03-03 12:00');
+        $this->travelToDisplay('2028-09-10 12:00');
+        $this->shop->people()->create(['name' => 'Luis Gómez', 'email' => 'luis@example.test']);
+        $this->shop->interactions()->create(['occurred_on' => '2028-09-10', 'kind' => 'call', 'body' => 'Siguen cerrados']);
+
+        $this->travelToDisplay('2030-09-01 12:00');
+        $remove($this);
+        $this->assertSame('2030-09-11', app(ArchivedPeopleRetention::class)->endsOn($this->shop->refresh())?->format('Y-m-d'));
+
+        $this->travelToDisplay('2030-09-10 23:59');
+        $this->eraseArchived()->assertSuccessful()->run();
+        $this->assertModelExists($this->marta);
+
+        $this->travelToDisplay('2030-09-11 00:01');
+        $this->eraseArchived()->assertSuccessful()->run();
+        $this->assertModelMissing($this->marta);
+    }
+
+    /** Never beyond the day it is changed, nor back */
+    public function test_a_note_moved_to_another_day_counts_from_that_day(): void
+    {
+        $this->archiveOn('2027-03-03 12:00');
+        $note = $this->shop->interactions()->firstOrFail();
+        $endsOn = fn (): ?string => app(ArchivedPeopleRetention::class)->endsOn($this->shop->refresh())?->format('Y-m-d');
+
+        $this->travelToDisplay('2028-05-10 12:00');
+        $note->update(['occurred_on' => '2028-05-01']);
+        $this->assertSame('2030-05-02', $endsOn());
+
+        $note->update(['occurred_on' => '2206-01-01']);
+        $this->assertSame('2030-05-11', $endsOn());
+
+        $note->update(['occurred_on' => '2020-01-01']);
+        $this->assertSame('2030-05-11', $endsOn());
+    }
+
     public function test_changing_somebody_s_card_does_not_start_it_again(): void
     {
         $this->archiveOn('2027-03-03 12:00');
@@ -145,7 +213,7 @@ final class EraseArchivedPeopleCommandTest extends ModuleTestCase
         $this->archiveOn('2027-03-03 12:00');
         $this->travelToDisplay('2028-12-01 12:00');
         $archive->unarchive($this->shop);
-        $this->assertNull($this->shop->refresh()->archived_at);
+        $this->assertNull($this->shop->refresh()->last_movement_at);
 
         $this->travelToDisplay('2035-01-01 03:30');
         $this->eraseArchived()->assertSuccessful()->run();
@@ -166,12 +234,12 @@ final class EraseArchivedPeopleCommandTest extends ModuleTestCase
     {
         DB::table('contacts_organizations')->where('id', $this->shop->id)->update(['status' => 'archived']);
         $updatedAt = $this->shop->refresh()->updated_at;
-        $this->assertNull($this->shop->archived_at);
+        $this->assertNull($this->shop->last_movement_at);
 
         $this->travelToDisplay('2030-05-05 03:30');
         $this->eraseArchived()->assertSuccessful()->run();
         $this->assertDatabaseCount('contacts_people', 1);
-        $this->assertTrue($this->shop->refresh()->archived_at?->equalTo(now()));
+        $this->assertTrue($this->shop->refresh()->last_movement_at?->equalTo(now()));
         $this->assertEquals($updatedAt, $this->shop->updated_at);
 
         $this->travelToDisplay('2032-05-05 03:30');

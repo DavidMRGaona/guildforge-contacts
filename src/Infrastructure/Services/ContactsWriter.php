@@ -105,9 +105,10 @@ final readonly class ContactsWriter
             }
         }
 
-        // They put off the erasure of an archived organization's people, which waits for them or is waited for
+        // They put off the erasure of an archived organization's people and write so in it: held as the erasure
+        // does, so each waits for the other, and two at once too
         if ((($record instanceof InteractionModel && $record->isDirty('occurred_on')) || ($record instanceof PersonModel && ! $record->exists))
-            && OrganizationModel::query()->whereKey($record->organization_id)->sharedLock()->first(['id']) === null) {
+            && OrganizationModel::query()->whereKey($record->organization_id)->lock('for no key update')->first(['id']) === null) {
             throw ChangedMeanwhileException::since($record->organization_id);
         }
 

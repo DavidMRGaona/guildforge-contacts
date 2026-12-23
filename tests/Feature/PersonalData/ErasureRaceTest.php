@@ -263,11 +263,30 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertDatabaseMissing('contacts_people', ['id' => $this->marta]);
     }
 
+    /** Both write down in the organization that something happened: neither may end up refused */
+    public function test_two_people_writing_notes_at_once_wait_for_each_other(): void
+    {
+        $this->archiveLongAgo();
+        $write = fn () => app(ContactsWriter::class)->create(new InteractionModel([
+            'organization_id' => $this->shop,
+            'occurred_on' => now()->format('Y-m-d'),
+            'kind' => InteractionKind::Call,
+            'body' => 'Siguen cerrados',
+        ]));
+        $this->onSecond($write);
+
+        $this->assertWaits($write);
+
+        $this->second()->commit();
+        $write();
+        $this->assertSame(3, DB::table('contacts_interactions')->where('organization_id', $this->shop)->count());
+    }
+
     /** With its only note as old, so nothing but what the second connection does puts it off */
     private function archiveLongAgo(): void
     {
         $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
-        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['status' => 'archived', 'archived_at' => '2015-01-01 10:00:00']);
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['status' => 'archived', 'last_movement_at' => '2015-01-01 10:00:00']);
         $this->second()->table('contacts_interactions')->where('id', $this->entry)->update(['occurred_on' => '2015-01-01']);
     }
 

@@ -37,7 +37,7 @@ final class EraseArchivedPeopleCommand extends Command
 
             $archived = OrganizationModel::query()
                 ->where('status', OrganizationStatus::Archived->value)
-                ->whereNotNull('archived_at')
+                ->whereNotNull('last_movement_at')
                 ->whereHas('people');
 
             foreach ($archived->lazyById(self::BATCH) as $organization) {
@@ -73,15 +73,15 @@ final class EraseArchivedPeopleCommand extends Command
     }
 
     /**
-     * Those archived before the moment was kept count from now: later than it was, never earlier. Without
+     * Those archived before their last movement was kept count from now: later than it was, never earlier. Without
      * touching anything else, not even when they were last changed.
      */
     private function startCounting(): void
     {
         OrganizationModel::query()
             ->where('status', OrganizationStatus::Archived->value)
-            ->whereNull('archived_at')
+            ->whereNull('last_movement_at')
             ->toBase()
-            ->update(['archived_at' => now()]);
+            ->update(['last_movement_at' => now()]);
     }
 }
