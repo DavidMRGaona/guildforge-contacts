@@ -44,7 +44,7 @@ La **Revisión** es el día en que conviene volver a mirar el acuerdo. Cuando ll
 - Se avisa **una sola vez por fecha**, por la campana de la web y por correo (si la persona no ha desactivado la categoría **Revisión de acuerdos** en sus preferencias de correo, aunque también puede recibirlo en el resumen diario).
 - Se avisa solo si el acuerdo está **Activo** o **En pausa** y su organización no está archivada.
 - Lo recibe el **Responsable**, si sigue pudiendo gestionar contactos. Si no hay responsable, o ya no puede gestionarlos, lo reciben todas las personas que pueden.
-- La comprobación se hace cada mañana. Si el aviso no se puede encolar, o no hay nadie que pueda recibirlo, se vuelve a intentar a la mañana siguiente. En los demás casos se envía una sola vez por fecha. Si entretanto el acuerdo se termina o se borra, el aviso de la campana ya no se muestra.
+- La comprobación se hace cada mañana. Si el aviso no se puede encolar, o no hay nadie que pueda recibirlo, se vuelve a intentar a la mañana siguiente. En los demás casos se envía una sola vez por fecha. Si entretanto el acuerdo se termina, el aviso de la campana ya no se muestra. Si se borra, también desaparecen los avisos que ya habían llegado.
 
 Para dar un acuerdo por revisado, quien gestiona contactos pone una **nueva fecha de revisión**: se avisará de nuevo cuando llegue. Con la misma fecha no vuelve a avisar. En la lista de acuerdos, el filtro **Revisión pendiente** enseña los que ya han llegado a su fecha.
 

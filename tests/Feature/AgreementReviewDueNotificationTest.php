@@ -6,7 +6,12 @@ namespace Modules\Contacts\Tests\Feature;
 
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
+use App\Application\SiteNotifications\DTOs\SiteNotificationItemDTO;
+use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Domain\Enums\AgreementKind;
 use Modules\Contacts\Domain\Enums\OrganizationType;
 use Modules\Contacts\Filament\Resources\AgreementResource;
@@ -14,6 +19,8 @@ use Modules\Contacts\Filament\Resources\OrganizationResource;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Notifications\AgreementReviewDueNotification;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -77,6 +84,80 @@ final class AgreementReviewDueNotificationTest extends ModuleTestCase
 
         $agreement->delete();
         $this->assertNull($notification->toSiteNotification(new UserModel));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_deleted_agreement_takes_its_notices_along(bool $withItsOrganization): void
+    {
+        $admin = UserModel::factory()->admin()->create();
+        $deleted = $this->agreement();
+        $kept = $this->agreement('Local', 'Ateneo');
+        $admin->notify(AgreementReviewDueNotification::forAgreement($deleted));
+        $admin->notify(AgreementReviewDueNotification::forAgreement($kept));
+        $this->assertBellIsAbout($admin, 'Descuento', 'Local');
+
+        $withItsOrganization ? $deleted->organization->delete() : $deleted->delete();
+
+        $this->assertBellIsAbout($admin, 'Local');
+    }
+
+    public function test_nothing_goes_out_about_an_agreement_deleted_while_it_waited(): void
+    {
+        $admin = UserModel::factory()->admin()->create();
+        $agreement = $this->agreement();
+        $waiting = AgreementReviewDueNotification::forAgreement($agreement);
+        $this->assertTrue($waiting->shouldSend($admin, 'mail'));
+
+        $agreement->delete();
+        $sent = [];
+        Event::listen(static function (NotificationSent $event) use (&$sent): void {
+            $sent[] = $event->channel;
+        });
+        $admin->notify($waiting);
+
+        $this->assertSame([], $sent);
+        $this->assertBellIsAbout($admin);
+    }
+
+    public function test_an_organization_without_agreements_is_deleted_as_before(): void
+    {
+        $organization = OrganizationModel::create(['name' => 'Tienda', 'type' => OrganizationType::Shop]);
+
+        $this->assertTrue($organization->delete());
+    }
+
+    public function test_a_deletion_that_is_rolled_back_keeps_the_notices(): void
+    {
+        $admin = UserModel::factory()->admin()->create();
+        $agreement = $this->agreement();
+        $admin->notify(AgreementReviewDueNotification::forAgreement($agreement));
+
+        try {
+            DB::transaction(static function () use ($agreement): void {
+                $agreement->delete();
+
+                throw new RuntimeException('undone');
+            });
+        } catch (RuntimeException) {
+            // Expected
+        }
+
+        $this->assertBellIsAbout($admin, 'Descuento');
+    }
+
+    private function assertBellIsAbout(UserModel $user, string ...$agreements): void
+    {
+        $titles = array_map(
+            static fn (SiteNotificationItemDTO $notice): string => $notice->title,
+            app(SiteNotificationServiceInterface::class)->latest($user, 10),
+        );
+
+        $this->assertCount(count($agreements), $titles);
+
+        foreach ($agreements as $agreement) {
+            $this->assertStringContainsString($agreement, implode("\n", $titles));
+        }
     }
 
     public function test_the_mail_names_the_agreement_and_escapes_what_people_wrote(): void

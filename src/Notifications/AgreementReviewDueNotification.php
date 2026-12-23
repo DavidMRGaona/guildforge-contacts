@@ -6,7 +6,9 @@ namespace Modules\Contacts\Notifications;
 
 use App\Application\Mail\Contracts\HasMailCategory;
 use App\Application\Mail\Contracts\HasMailDigestLine;
+use App\Application\Mail\Contracts\HasMailSubject;
 use App\Application\Mail\DTOs\MailDigestLineDTO;
+use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Notifications\Support\EscapesMarkdown;
@@ -16,14 +18,15 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Modules\Contacts\ContactsServiceProvider;
 use Modules\Contacts\Filament\Resources\AgreementResource;
+use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 
 /**
  * Tells whoever looks after the contacts that an agreement reaches its review day. It carries
- * plain values (the notification is queued) and checks, when the bell notice is delivered,
- * that the agreement still exists and is still open.
+ * plain values (the notification is queued) and checks, when it is delivered, that the agreement
+ * still exists, and for the bell that it is still open.
  */
-final class AgreementReviewDueNotification extends Notification implements HasMailCategory, HasMailDigestLine, HasSiteNotification, ShouldQueue
+final class AgreementReviewDueNotification extends Notification implements HasMailCategory, HasMailDigestLine, HasMailSubject, HasSiteNotification, ShouldQueue
 {
     use Queueable;
 
@@ -51,12 +54,26 @@ final class AgreementReviewDueNotification extends Notification implements HasMa
         return ContactsServiceProvider::MAIL_AGREEMENT_REVIEW;
     }
 
+    public function mailSubject(): MailSubjectDTO
+    {
+        return AgreementMailSubject::of($this->agreementId, $this->title);
+    }
+
     /**
      * @return list<string>
      */
     public function via(object $notifiable): array
     {
         return ['mail', HasSiteNotification::CHANNEL];
+    }
+
+    /**
+     * Asked when each channel delivers: about an agreement deleted while this waited, nothing is
+     * sent, nor kept for the daily summary, where nobody would take it away.
+     */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return AgreementModel::query()->whereKey($this->agreementId)->exists();
     }
 
     public function toMail(object $notifiable): MailMessage

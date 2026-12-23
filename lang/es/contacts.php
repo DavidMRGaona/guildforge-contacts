@@ -181,6 +181,7 @@ return [
     'agreement_review' => [
         'section' => 'Contactos',
         'label' => 'Revisión de acuerdos',
+        'subject' => 'Acuerdo',
         'description' => 'Aviso cuando llega la fecha de revisión de un acuerdo, para quien lo gestiona.',
         'notice' => 'Toca revisar el acuerdo ":agreement" con :organization (:date)',
         'mail' => [
