@@ -49,6 +49,7 @@ return [
         'status' => 'Status',
         'website' => 'Website',
         'email' => 'Email',
+        'email_is_shared' => 'Several people use this email',
         'phone' => 'Phone',
         'address' => 'Address',
         'notes' => 'Notes',
@@ -73,6 +74,9 @@ return [
     ],
 
     'hints' => [
+        'email_is_shared' => 'Tick it if it is the general email of the organization. That way nobody who writes from it receives or erases the data of this person.',
+        'person_notes' => 'The person can read these notes if they ask for a copy of their data. Do not write data about other people here.',
+        'body' => 'If you choose a person, they will be able to read this text if they ask for a copy of their data.',
         'review_on' => 'When the agreement should be looked at again. A notice is sent once per date. Setting a new one is how you say "I have reviewed it".',
         'responsible' => 'Only people with permission to manage contacts.',
         'responsible_lost' => ':name can no longer manage contacts. The review notices go to everybody who can. Choose somebody else if you want one person in charge again.',
@@ -80,6 +84,10 @@ return [
         'document_url' => 'Secure link (https) to the signed document or to the folder it is in.',
     ],
 
+    'changed' => [
+        'title' => 'Not saved',
+        'body' => 'Somebody has changed or deleted this data since you opened it. Copy what you need and reload the page to see how it is now.',
+    ],
     'validation' => [
         'responsible' => 'Choose somebody who can manage contacts.',
         'document_url' => 'The link must start with https://.',
@@ -137,7 +145,9 @@ return [
         'organization_description' => 'The organization will be deleted with all its people, its history, its agreements and its links, and it cannot be recovered. If you only want to stop seeing it in the list, archive it: everything is kept.',
         'organization_check' => 'I understand that its people, history, agreements and links will be deleted too, and that it cannot be undone',
         'person_heading' => 'Delete the contact person',
-        'person_description' => 'They will be deleted for good. Their history entries are left without a person, but the free text of the history may still name them.',
+        'person_description' => 'Their card will be deleted. Their history entries are left without a chosen person, and the texts that name them do not change, unless you tick the first option.',
+        'person_everywhere' => 'Also delete their data from the history and the texts',
+        'person_everywhere_hint' => 'Empties the history entries where they are chosen and takes their full name, email and phone out of the other texts. Tick it if they have asked for their data to be erased.',
         'person_check' => 'I understand that they will be deleted for good and that it cannot be undone',
         'agreement_heading' => 'Delete the agreement',
         'agreement_description' => 'The agreement will be deleted with its terms, dates and links, and it cannot be recovered. If it is no longer in force, mark it as ended: it is kept.',
@@ -150,6 +160,7 @@ return [
         'person' => 'Person',
         'author' => 'Author',
         'body' => 'What was discussed',
+        'body_erased' => 'Text removed',
         'no_person' => 'Nobody in particular',
         'agreement' => 'Agreement',
         'no_agreement' => 'No agreement in particular',

@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    // Written in the place of what named somebody
+    'removed' => '[removed]',
+    'somebody_else' => '[somebody else]',
+
+    'people' => [
+        'label' => 'Contact people of other organizations',
+        'categories' => [
+            'card' => [
+                'label' => 'Name, role, email, phone and internal notes about the contact person',
+                'purpose' => 'Knowing whom to talk to in the organizations the association deals with.',
+            ],
+            'history' => [
+                'label' => 'Meetings, calls and messages with the contact person',
+                'purpose' => 'Remembering what was discussed with each organization.',
+            ],
+        ],
+        'records' => [
+            'person' => 'Contact person',
+            'entry' => 'History entry',
+            'organization' => 'Contact details of an organization',
+            'mentions' => 'Other internal texts',
+        ],
+        'fields' => [
+            'organization' => 'Organization',
+            'name' => 'Name',
+            'role' => 'Role',
+            'email' => 'Email',
+            'phone' => 'Phone',
+            'notes' => 'Internal notes',
+            'day' => 'Day',
+            'kind' => 'Type',
+            'body' => 'What was discussed',
+            'mentions' => 'Where you appear',
+        ],
+        'mentions' => '{1} You are named in :count internal text about other people or organizations. It is not included because it is not about you. If you ask for your data to be erased, your full name, your email and your phone are taken out of it.|[2,*] You are named in :count internal texts about other people or organizations. They are not included because they are not about you. If you ask for your data to be erased, your full name, your email and your phone are taken out of them.',
+        'notice' => 'Notice',
+        'shared' => [
+            'copy' => 'We cannot confirm which data is yours with this email. Write to the association to ask for your copy.',
+            'erasure' => 'We cannot confirm which data is yours with this email, so nothing is changed. Write to the association so they can look into it. The date is how long they have to answer you (art. 12.3 GDPR).',
+        ],
+    ],
+
+    'team' => [
+        'label' => 'Your work in the contacts of the association',
+        'category' => [
+            'label' => 'History entries you wrote, agreements you are responsible for and records you linked',
+            'purpose' => 'Knowing who looks after each relationship with other organizations.',
+        ],
+        'records' => [
+            'entry' => 'History entry you wrote',
+            'agreement' => 'Agreement you are responsible for',
+            'link' => 'Record you linked',
+        ],
+        'fields' => [
+            'day' => 'Day',
+            'kind' => 'Type',
+            'written_at' => 'Written on',
+            'status' => 'Status',
+            'review_on' => 'Review',
+            'linked_at' => 'Linked on',
+        ],
+    ],
+];
