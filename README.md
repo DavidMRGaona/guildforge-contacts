@@ -46,6 +46,7 @@ Dos fuentes del contrato de datos personales del core (`docs/modules/personal-da
 - **Lo que nadie más tiene**: un nombre o un teléfono que también está en otra ficha no se busca en los textos, ni un nombre dentro de otro más largo de otra ficha.
 - Todo lo que guarda el panel pasa por `ContactsWriter`: un formulario abierto antes de un borrado no se guarda, y una cuenta anonimizada no vuelve a quedar como autora ni como responsable.
 - Si se retira un nombre del título de un acuerdo, se olvidan sus avisos, sus líneas del resumen diario y sus silencios (`AgreementMailSubject::forget()`), en la misma transacción.
+- El título que tiene ahora un acuerdo silenciado lo da `AgreementMailSubjectTitleSource` (core#1229), solo a quien puede ver los contactos.
 
 ### Personas de organizaciones archivadas
 

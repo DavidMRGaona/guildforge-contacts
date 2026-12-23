@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts;
 
+use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
@@ -14,6 +15,7 @@ use Modules\Contacts\Application\Services\RecordLinkServiceInterface;
 use Modules\Contacts\Console\Commands\EraseArchivedPeopleCommand;
 use Modules\Contacts\Console\Commands\SendAgreementReviewsCommand;
 use Modules\Contacts\Filament\Support\ResponsibleCandidates;
+use Modules\Contacts\Infrastructure\Mail\AgreementMailSubjectTitleSource;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\LinkModel;
@@ -116,6 +118,16 @@ final class ContactsServiceProvider extends ModuleServiceProvider
                 site: true,
             ),
         ];
+    }
+
+    /**
+     * What the agreements somebody muted are called now (core#1229). An older core never asks for it.
+     *
+     * @return list<class-string<MailSubjectTitleSourceInterface>>
+     */
+    public function registerMailSubjectTitleSources(): array
+    {
+        return [AgreementMailSubjectTitleSource::class];
     }
 
     /**
