@@ -25,12 +25,17 @@ final readonly class ContactsOfSubject
      * @param  Collection<int, PersonModel>  $people  the cards that are theirs
      * @param  ContactDetails  $theirs  what only they have
      * @param  ContactDetails  $ofOthers  what only the other people have
+     * @param  string|null  $archivedOrganizationId  the only organization whose address and telephones may
+     *                                               change, when nobody asked for it: its time is over
+     * @param  ContactDetails|null  $ofArchivedOrganization  what is taken out of them there
      */
     private function __construct(
         public Collection $people,
         private ContactDetails $theirs,
         public ContactDetails $ofOthers,
         private bool $shared,
+        private ?string $archivedOrganizationId = null,
+        private ?ContactDetails $ofArchivedOrganization = null,
     ) {}
 
     public static function withAddress(#[SensitiveParameter] string $email): self
@@ -56,6 +61,43 @@ final readonly class ContactsOfSubject
     }
 
     /**
+     * One card of an archived organization whose time is over (contacts#37). Nobody asked for it, so the
+     * address and the telephones of every other organization stay, even when they are the same: one in use
+     * would lose how to reach it, and an archived one has a time of its own. In theirs, only what is of that
+     * person goes, and what only another card of the same person has too is still theirs: the one that is
+     * erased last no longer comes back here for it.
+     */
+    public static function ofArchivedCard(PersonModel $person): self
+    {
+        $card = self::ofCard($person);
+        $itself = ContactDetails::of(null, $card->people);
+        // As it is now, not as whoever calls read it
+        $current = $card->people->first() ?? $person;
+        $somebodyElse = PersonModel::query()
+            ->whereKeyNot($person->id)
+            ->get(['id', 'name', 'email', 'phone'])
+            ->reject(static fn (PersonModel $other): bool => self::isTheSame($other, $current));
+
+        return new self(
+            $card->people,
+            $card->theirs,
+            $card->ofOthers,
+            false,
+            $person->organization_id,
+            ($card->people->contains('email_is_shared', true) ? $itself->withoutAddresses() : $itself)
+                ->apartFrom(ContactDetails::of(null, $somebodyElse)),
+        );
+    }
+
+    /** The same name with two different addresses is two people */
+    private static function isTheSame(PersonModel $one, PersonModel $other): bool
+    {
+        $addresses = array_unique(array_filter([ContactDetails::emailKey($one->email), ContactDetails::emailKey($other->email)]));
+
+        return count($addresses) <= 1 && ContactDetails::nameKey($one->name) === ContactDetails::nameKey($other->name);
+    }
+
+    /**
      * @param  Collection<int, PersonModel>  $people
      */
     private static function apart(Collection $people, ContactDetails $theirs, bool $shared): self
@@ -77,13 +119,20 @@ final readonly class ContactsOfSubject
     public function changesOfOrganization(OrganizationModel $organization): array
     {
         $changes = $this->textChanges(['notes' => $organization->notes]);
+        $onRequest = $this->archivedOrganizationId === null;
 
-        if ($this->theirs->hasAddress($organization->email)) {
+        if (! $onRequest && $organization->id !== $this->archivedOrganizationId) {
+            return $changes;
+        }
+
+        $theirs = $this->ofArchivedOrganization ?? $this->theirs;
+
+        if ($theirs->hasAddress($organization->email)) {
             $changes['email'] = null;
         }
 
         if (filled($organization->phone)) {
-            $phone = $this->isAlone($organization) ? null : $this->theirs->takeOutOfTelephones($organization->phone);
+            $phone = $onRequest && $this->isAlone($organization) ? null : $theirs->takeOutOfTelephones($organization->phone);
 
             if ($phone !== $organization->phone) {
                 $changes['phone'] = $phone;

@@ -53,7 +53,7 @@ Comando programado `contacts:erase-archived-people`, cada día a las 03:30 en la
 
 - **Desde cuándo cuenta**: `contacts_organizations.last_movement_at`, que guarda lo último que ha pasado en una organización archivada: el archivado, una anotación o una persona añadida. Lo escriben los modelos, solo hacia delante: borrar una anotación o a una persona no adelanta nada, y desarchivar lo vacía. Una anotación cuenta desde el día en que se escribe, aunque lleve una fecha posterior. Ese día cuenta entero, en la zona de visualización. `ArchivedPeopleRetention` es la única que calcula el día del borrado, para la tarea y para lo que dice el panel.
 - **Las que ya estaban archivadas** lo tienen vacío: la primera pasada apunta su propio momento, así que cuentan desde entonces y nunca se borra antes de tiempo.
-- **Qué borra**: lo mismo que `contacts.people`, ficha a ficha (`ContactsEraser::eraseArchivedCard()`), cada una en su transacción. Con las filas ya bloqueadas vuelve a comprobar que sigue archivada y que el plazo ha pasado. Una que falla no para a las demás.
+- **Qué borra**: lo mismo que `contacts.people` en fichas, historial y textos, ficha a ficha (`ContactsEraser::eraseArchivedCard()`), cada una en su transacción. **Del correo y los teléfonos de las organizaciones**, solo los de la archivada, y solo lo que es de esa persona: nunca se vacía el campo entero, y las demás organizaciones no se tocan, en uso o archivadas (`ContactsOfSubject::ofArchivedCard()`). El borrado que pide la persona, o el del panel, sigue quitándolos de todas. Con las filas ya bloqueadas vuelve a comprobar que sigue archivada y que el plazo ha pasado. Una que falla no para a las demás.
 - En el registro, solo números e ids.
 
 ## Requisitos

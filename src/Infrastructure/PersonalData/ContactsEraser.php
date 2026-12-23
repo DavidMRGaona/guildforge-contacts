@@ -47,7 +47,8 @@ final readonly class ContactsEraser
     }
 
     /**
-     * The same for a card of an archived organization, only if its time is still over once its rows are
+     * The same for a card of an archived organization, but for the address and the telephones of the others
+     * (ContactsOfSubject::ofArchivedCard()), and only if its time is still over once its rows are
      * held: nobody has used the organization again, written a note, added a person nor lengthened the period
      * (contacts#37).
      *
@@ -63,7 +64,7 @@ final readonly class ContactsEraser
         $this->eraseContacts(static function () use ($person, $retention, &$goes): ?ContactsOfSubject {
             $organization = OrganizationModel::query()->find($person->organization_id);
             $contacts = $organization instanceof OrganizationModel && $retention->isOver($organization)
-                ? ContactsOfSubject::ofCard($person)
+                ? ContactsOfSubject::ofArchivedCard($person)
                 : null;
             $goes = $contacts?->people->isNotEmpty() ?? false;
 

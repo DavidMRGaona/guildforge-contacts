@@ -255,6 +255,40 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
     }
 
+    /** Either all of it or nothing: never an organization in use again without half of its details */
+    public function test_using_it_again_first_leaves_every_detail_of_the_organization(): void
+    {
+        $this->archiveLongAgo();
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['email' => $this->email(), 'phone' => '910000000 / 612345678']);
+        $this->second()->table('contacts_people')->where('id', $this->marta)->update(['phone' => '612345678']);
+        $unarchive = fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop));
+        $this->onSecond($unarchive);
+        $this->assertWaits($this->eraseArchivedMarta(...));
+
+        $this->second()->commit();
+
+        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertDatabaseHas('contacts_organizations', ['id' => $this->shop, 'status' => 'active', 'email' => $this->email(), 'phone' => '910000000 / 612345678']);
+        $this->assertDatabaseHas('contacts_people', ['id' => $this->marta, 'phone' => '612345678']);
+    }
+
+    public function test_using_it_again_waits_for_the_erasure_and_finds_it_done(): void
+    {
+        $this->archiveLongAgo();
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['email' => $this->email(), 'phone' => '910000000 / 612345678']);
+        $this->second()->table('contacts_people')->where('id', $this->marta)->update(['phone' => '612345678']);
+        $organization = OrganizationModel::query()->findOrFail($this->shop);
+        $this->onSecond($this->eraseArchivedMarta(...));
+        $this->assertWaits(fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop)));
+
+        $this->second()->commit();
+        // Read before the erasure, as the page that was open: only its status is written
+        app(OrganizationArchiveServiceInterface::class)->unarchive($organization);
+
+        $this->assertDatabaseHas('contacts_organizations', ['id' => $this->shop, 'status' => 'active', 'email' => null, 'phone' => '910000000']);
+        $this->assertDatabaseMissing('contacts_people', ['id' => $this->marta]);
+    }
+
     public function test_the_people_of_an_organization_archived_long_ago_go(): void
     {
         $this->archiveLongAgo();

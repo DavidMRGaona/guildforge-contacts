@@ -29,7 +29,9 @@ Una organización **archivada** deja de salir en la lista por defecto, pero cons
 
 Sus datos se borran solos cuando pasa el plazo que la administración elige en **Privacidad** (2 años si nadie lo ha cambiado). El plazo cuenta desde lo último que haya pasado: el día en que se archivó, la última anotación del historial o la última persona añadida. La página de la organización dice a partir de qué día se borrarán.
 
-- **Se borra** lo mismo que cuando lo pide la persona: su ficha, el texto de las entradas del historial en las que está elegida, y su nombre completo, su correo y su teléfono de los demás textos. No se puede deshacer.
+- **Se borra** su ficha, el texto de las entradas del historial en las que está elegida, y su nombre completo, su correo y su teléfono de los demás textos. No se puede deshacer.
+- **Del correo y los teléfonos de esa organización** se quita solo lo que sea de la persona. Los demás números se quedan, aunque no quede nadie en ella.
+- **El correo y los teléfonos de las demás organizaciones no se tocan**, aunque coincidan con los de la persona. Las que están en uso no pierden cómo contactar con ellas, y las archivadas esperan a que se cumpla su propio plazo.
 - **Se queda** la organización, con sus acuerdos y sus vínculos.
 - **Para que no pase**, desarchívala: deja de contar. Si la vuelves a archivar, empieza de cero. Una anotación o una persona nueva también vuelven a empezar la cuenta, para todas las de la organización. Cambiar una ficha que ya estaba no.
 - **La fecha nunca se adelanta** al quitar cosas: borrar la última anotación o a la última persona la deja como estaba. Una anotación cuenta desde el día en que se escribe, aunque lleve una fecha posterior.
@@ -39,6 +41,8 @@ Si la persona también tiene ficha en una organización sin archivar, **esa fich
 
 - Si en la ficha borrada tenía otro correo, ese correo antiguo se quita de las notas y del historial de la organización en uso.
 - Si no tiene ninguna otra ficha, su nombre completo, su correo y su teléfono se quitan de todos los textos que la nombren.
+
+Cuando es la persona quien pide el borrado, o lo haces tú a mano, su correo y su teléfono sí se quitan de todas las organizaciones, como se explica más abajo.
 
 ## Historial
 
