@@ -30,7 +30,12 @@ final readonly class ArchivedPeopleTexts
     /** For the dialog that archives it */
     public function onArchiving(OrganizationModel $organization): string
     {
-        return __('contacts::contacts.actions.archive_description').' '.$this->whenTheyGo($organization).' '.__(self::TEXTS.'how_to_avoid');
+        return implode(' ', [
+            __('contacts::contacts.actions.archive_description'),
+            $this->whenTheyGo($organization),
+            __(self::TEXTS.'everywhere'),
+            __(self::TEXTS.'how_to_avoid'),
+        ]);
     }
 
     /** For its page; null when nobody is going */

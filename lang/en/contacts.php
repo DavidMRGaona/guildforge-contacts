@@ -145,7 +145,8 @@ return [
         'from' => 'The data of its contact people will be deleted from :date on.',
         'next_night' => 'The data of its contact people will be deleted next night.',
         'some_day' => 'The data of its contact people will be deleted once the period chosen in "Privacy" is over, which cannot be read now.',
-        'how_to_avoid' => 'It is also taken out of the history and of the other texts, and it cannot be recovered. Each new note or person starts the count again, and unarchiving it stops it.',
+        'everywhere' => 'It is also taken out of the history and of the other texts, and it cannot be recovered.',
+        'how_to_avoid' => 'Each new note or person starts the count again. If you unarchive it, it stops.',
     ],
 
     'delete' => [
