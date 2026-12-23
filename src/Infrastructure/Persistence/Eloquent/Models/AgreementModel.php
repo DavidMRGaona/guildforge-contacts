@@ -17,8 +17,8 @@ use Illuminate\Support\Carbon;
 use LogicException;
 use Modules\Contacts\Domain\Enums\AgreementKind;
 use Modules\Contacts\Domain\Enums\AgreementStatus;
-use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
 use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
 
 /**
  * What the association agreed with an organization and when it is worth looking at again.
