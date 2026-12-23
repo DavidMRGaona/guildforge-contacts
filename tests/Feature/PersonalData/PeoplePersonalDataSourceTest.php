@@ -454,6 +454,18 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         yield 'none of them' => ['910000000 / 920000000', '910000000 / 920000000'];
     }
 
+    public function test_the_copy_has_only_their_number_of_those_of_the_organization(): void
+    {
+        $shop = $this->organization(['phone' => '910000000 / 612 345 678 / 699111222']);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '612345678']);
+
+        $exported = $this->exported();
+
+        $this->assertStringContainsString('612 345 678', $exported);
+        $this->assertStringNotContainsString('910000000', $exported);
+        $this->assertStringNotContainsString('699111222', $exported);
+    }
+
     public function test_who_works_alone_loses_the_telephone_of_the_organization_too(): void
     {
         $shop = $this->organization(['email' => self::EMAIL, 'phone' => '910000000']);

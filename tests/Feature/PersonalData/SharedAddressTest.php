@@ -145,6 +145,21 @@ final class SharedAddressTest extends ModuleTestCase
         $this->assertTrue($this->luis->refresh()->email_is_shared);
     }
 
+    public function test_going_back_to_the_stored_address_brings_its_mark_back(): void
+    {
+        $this->luis->forceFill(['email_is_shared' => true])->save();
+
+        $this->people()
+            ->mountAction(TestAction::make('edit')->table($this->luis))
+            ->setActionData(['email' => 'luis@example.test'])
+            ->assertActionDataSet(['email_is_shared' => false])
+            ->setActionData(['email' => 'Tienda@example.test'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertTrue($this->luis->refresh()->email_is_shared);
+    }
+
     public function test_a_single_card_can_be_marked_by_hand(): void
     {
         $this->marta->delete();

@@ -125,6 +125,12 @@ final readonly class ContactDetails
         return $text;
     }
 
+    /** Only theirs of a telephone field */
+    public function telephonesIn(#[SensitiveParameter] string $field): string
+    {
+        return $this->phones->foundIn($field);
+    }
+
     /** A telephone field without theirs */
     public function takeOutOfTelephones(#[SensitiveParameter] string $field): ?string
     {

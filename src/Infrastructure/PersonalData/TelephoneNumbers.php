@@ -111,6 +111,22 @@ final readonly class TelephoneNumbers
         return $patterns;
     }
 
+    /** Only these numbers of a telephone field, as they are written there */
+    public function foundIn(#[SensitiveParameter] string $field): string
+    {
+        $found = [];
+
+        foreach ($this->patterns() as $pattern) {
+            $field = (string) preg_replace_callback($pattern, static function (array $match) use (&$found): string {
+                $found[] = trim($match[0]);
+
+                return '/';
+            }, $field);
+        }
+
+        return implode(' / ', $found);
+    }
+
     /** A telephone field without these numbers, and without what was written next to them */
     public function takeOutOf(#[SensitiveParameter] string $field): ?string
     {

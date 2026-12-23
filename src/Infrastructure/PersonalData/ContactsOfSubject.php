@@ -77,17 +77,13 @@ final readonly class ContactsOfSubject
     public function changesOfOrganization(OrganizationModel $organization): array
     {
         $changes = $this->textChanges(['notes' => $organization->notes]);
-        $hasTheirAddress = $this->theirs->hasAddress($organization->email);
 
-        if ($hasTheirAddress) {
+        if ($this->theirs->hasAddress($organization->email)) {
             $changes['email'] = null;
         }
 
         if (filled($organization->phone)) {
-            // With nobody else there, the organization is that person
-            $phone = $hasTheirAddress && $organization->people()->whereNotIn('id', $this->people->modelKeys())->doesntExist()
-                ? null
-                : $this->theirs->takeOutOfTelephones($organization->phone);
+            $phone = $this->isAlone($organization) ? null : $this->theirs->takeOutOfTelephones($organization->phone);
 
             if ($phone !== $organization->phone) {
                 $changes['phone'] = $phone;
@@ -95,6 +91,21 @@ final readonly class ContactsOfSubject
         }
 
         return $changes;
+    }
+
+    /** Which of the telephones of an organization are theirs: what changesOfOrganization() takes away */
+    public function telephonesOf(OrganizationModel $organization): string
+    {
+        return $this->isAlone($organization)
+            ? (string) $organization->phone
+            : $this->theirs->telephonesIn((string) $organization->phone);
+    }
+
+    /** With nobody else there, the organization is that person */
+    private function isAlone(OrganizationModel $organization): bool
+    {
+        return $this->theirs->hasAddress($organization->email)
+            && $organization->people()->whereNotIn('id', $this->people->modelKeys())->doesntExist();
     }
 
     /**

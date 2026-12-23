@@ -21,6 +21,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Contacts\Filament\Actions\ContactActions;
 use Modules\Contacts\Filament\Concerns\RefusesStaleDialogs;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
 use Modules\Contacts\Infrastructure\PersonalData\ContactDetails;
 
 /**
@@ -82,9 +83,13 @@ class PeopleRelationManager extends RelationManager
                 ->email()
                 ->maxLength(255)
                 ->live(onBlur: true)
-                // Another address is not shared until somebody says so
-                ->afterStateUpdated(function (Set $set, ?string $state, ?string $old): void {
-                    if (filled($old) && ContactDetails::emailKey($state) !== ContactDetails::emailKey($old)) {
+                // Another address is not shared until somebody says so. The stored one gets its mark back
+                ->afterStateUpdated(function (Set $set, ?string $state, ?string $old, ?Model $record): void {
+                    if ($record instanceof PersonModel && ContactDetails::emailKey($state) === ContactDetails::emailKey($record->email)) {
+                        if ($record->email_is_shared) {
+                            $set('email_is_shared', true);
+                        }
+                    } elseif (filled($old) && ContactDetails::emailKey($state) !== ContactDetails::emailKey($old)) {
                         $set('email_is_shared', false);
                     }
                 }),

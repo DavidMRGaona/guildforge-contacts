@@ -97,8 +97,7 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
 
             $details = array_filter([
                 'email' => array_key_exists('email', $changed) ? $organization->email : null,
-                // A second number may be of somebody else there
-                'phone' => array_key_exists('phone', $changed) ? $this->withoutOthers($organization->phone, $contacts) : null,
+                'phone' => array_key_exists('phone', $changed) ? $contacts->telephonesOf($organization) : null,
             ]);
 
             if ($details !== []) {
