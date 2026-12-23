@@ -22,40 +22,53 @@ final readonly class ContactsOfSubject
     private const int SHORT_TEXT_LENGTH = 255;
 
     /**
-     * @param  Collection<int, PersonModel>  $people  the cards with the address
+     * @param  Collection<int, PersonModel>  $people  the cards that are theirs
      * @param  ContactDetails  $theirs  what only they have
      * @param  ContactDetails  $ofOthers  what only the other people have
      */
     private function __construct(
-        private string $email,
         public Collection $people,
         private ContactDetails $theirs,
         public ContactDetails $ofOthers,
+        private bool $shared,
     ) {}
 
     public static function withAddress(#[SensitiveParameter] string $email): self
     {
-        $people = PersonModel::query()
-            ->with('organization')
-            ->whereRaw('LOWER(TRIM(email)) = ?', [$email])
-            ->orderBy('id')
-            ->get();
-        $theirs = ContactDetails::of($email, $people);
-        $ofOthers = ContactDetails::of(null, PersonModel::query()->whereNotIn('id', $people->modelKeys())->get(['id', 'name', 'email', 'phone']));
-
-        return new self($email, $people, $theirs->apartFrom($ofOthers), $ofOthers->apartFrom($theirs));
-    }
-
-    /**
-     * Several people with different names share the address (a shop's, a town hall's), and nobody can
-     * tell which one is asking. The same name in two organizations is one person.
-     */
-    public function isShared(): bool
-    {
-        return $this->people
+        $people = PersonModel::query()->with('organization')->withAddress($email)->orderBy('id')->get();
+        // Several people answer it (a shop's, a town hall's), and nobody can tell which one is asking. The
+        // same name in two organizations is one person
+        $shared = $people->contains('email_is_shared', true) || $people
             ->map(static fn (PersonModel $person): string => ContactDetails::nameKey($person->name))
             ->unique()
             ->count() > 1;
+
+        return self::apart($people, ContactDetails::of($email, $people), $shared);
+    }
+
+    /** One card, chosen by whoever keeps the contacts. An address others have too is not only theirs */
+    public static function ofCard(PersonModel $person): self
+    {
+        $people = PersonModel::query()->with('organization')->whereKey($person->id)->get();
+        $theirs = ContactDetails::of(null, $people);
+
+        return self::apart($people, $people->contains('email_is_shared', true) ? $theirs->withoutAddresses() : $theirs, false);
+    }
+
+    /**
+     * @param  Collection<int, PersonModel>  $people
+     */
+    private static function apart(Collection $people, ContactDetails $theirs, bool $shared): self
+    {
+        $ofOthers = ContactDetails::of(null, PersonModel::query()->whereNotIn('id', $people->modelKeys())->get(['id', 'name', 'email', 'phone']));
+
+        return new self($people, $theirs->apartFrom($ofOthers), $ofOthers->apartFrom($theirs), $shared);
+    }
+
+    /** Whether several people use the address, so nothing may be handed over nor erased for it */
+    public function isShared(): bool
+    {
+        return $this->shared;
     }
 
     /**
@@ -64,15 +77,21 @@ final readonly class ContactsOfSubject
     public function changesOfOrganization(OrganizationModel $organization): array
     {
         $changes = $this->textChanges(['notes' => $organization->notes]);
-        $hasTheirAddress = $this->isAddressOf($organization);
+        $hasTheirAddress = $this->theirs->hasAddress($organization->email);
 
         if ($hasTheirAddress) {
             $changes['email'] = null;
         }
 
-        // With nobody else to answer there, the organization is that person
-        if (filled($organization->phone) && ($this->theirs->hasPhone($organization->phone) || ($hasTheirAddress && $organization->people()->doesntExist()))) {
-            $changes['phone'] = null;
+        if (filled($organization->phone)) {
+            // With nobody else there, the organization is that person
+            $phone = $hasTheirAddress && $organization->people()->whereNotIn('id', $this->people->modelKeys())->doesntExist()
+                ? null
+                : $this->theirs->takeOutOfTelephones($organization->phone);
+
+            if ($phone !== $organization->phone) {
+                $changes['phone'] = $phone;
+            }
         }
 
         return $changes;
@@ -106,11 +125,6 @@ final readonly class ContactsOfSubject
         return $this->people->contains('id', $person->id)
             ? []
             : $this->textChanges(['role' => $person->role, 'notes' => $person->notes]);
-    }
-
-    private function isAddressOf(OrganizationModel $organization): bool
-    {
-        return ContactDetails::emailKey($organization->email) === $this->email;
     }
 
     /**

@@ -16,48 +16,39 @@ use SensitiveParameter;
  */
 final readonly class ContactDetails
 {
-    /** A shorter number is an extension, a year or an amount */
-    private const int MIN_PHONE_DIGITS = 6;
-
-    /** Without the country's prefix, which people write or leave out */
-    private const int NATIONAL_PHONE_DIGITS = 9;
-
-    /** With the longest way of writing the prefix, «0034» */
-    private const int MAX_PHONE_DIGITS = 13;
-
-    private const string PHONE_SPACING = '[ \t\x{A0}.\-()]{0,3}';
+    /** Ways of writing the same mark, the first one to compare them */
+    private const array MARKS = ["'’‘ʼ`´", '-‐‑–'];
 
     /** @var list<string> */
     private array $patterns;
 
     /**
      * @param  list<string>  $emails
-     * @param  list<string>  $names  as nameKey() gives them
-     * @param  list<string>  $phones  as phoneKeys() gives them
+     * @param  array<string, string>  $names  as nameKey() gives them => as they are written
+     * @param  array<string, list<string>>  $longer  by nameKey(): the names of others that hold it
      */
-    public function __construct(
+    private function __construct(
         #[SensitiveParameter] private array $emails,
         #[SensitiveParameter] private array $names,
-        #[SensitiveParameter] private array $phones,
+        #[SensitiveParameter] private TelephoneNumbers $phones,
+        #[SensitiveParameter] array $longer = [],
     ) {
         $patterns = [];
 
-        foreach (array_unique($emails) as $email) {
+        foreach ($emails as $email) {
             // An address inside a link is written with its «@» encoded
             $address = str_replace('@', '(?:@|%40)', preg_quote($email, '/'));
             $patterns[] = '/(?<![\p{L}\p{N}._%+-])'.$address.'(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])/iu';
         }
 
-        foreach (array_unique($phones) as $phone) {
-            $digits = implode(self::PHONE_SPACING, str_split($phone));
-            $patterns[] = '/(?<!\d)(?:(?:\+|00)\d{1,3}'.self::PHONE_SPACING.'|34'.self::PHONE_SPACING.')?'.$digits.'(?!\d)/u';
-        }
+        $patterns = [...$patterns, ...$phones->patterns()];
 
-        foreach (array_unique($names) as $name) {
-            $words = explode(' ', $name);
+        // The longest first, so none is left half hidden by another
+        uksort($names, static fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
 
-            if (count($words) > 1) {
-                $patterns[] = '/(?<![\p{L}\p{N}])'.implode('\s+', array_map($this->anyAccent(...), $words)).'(?![\p{L}\p{N}\p{M}])/iu';
+        foreach ($names as $key => $name) {
+            if (str_contains($key, ' ')) {
+                $patterns[] = $this->namePattern($name, $longer[$key] ?? []);
             }
         }
 
@@ -72,30 +63,49 @@ final readonly class ContactDetails
     {
         $emails = $email === null ? [] : [$email];
         $names = [];
-        $phones = [];
+        $phones = TelephoneNumbers::none();
 
         foreach ($people as $person) {
-            $email = self::emailKey($person->email);
-
-            if ($email !== '') {
-                $emails[] = $email;
-            }
-
-            $names[] = self::nameKey($person->name);
-            $phones = [...$phones, ...self::phoneKeys($person->phone)];
+            $emails[] = self::emailKey($person->email);
+            $names[self::nameKey($person->name)] = $person->name;
+            $phones = $phones->with(TelephoneNumbers::in($person->phone));
         }
 
-        return new self($emails, $names, $phones);
+        return new self(array_values(array_unique(array_filter($emails))), $names, $phones);
     }
 
-    /** Those that the others do not have too: a namesake, the shop's telephone. An address is one person's */
+    /**
+     * Those that the others do not have too: a namesake, the shop's telephone, a shared address. A name
+     * inside a longer one of the others («Marta Ruiz», «Marta Ruiz Gómez») is not looked for there.
+     */
     public function apartFrom(self $others): self
     {
+        $longer = [];
+
+        foreach (array_keys($this->names) as $name) {
+            foreach ($others->names as $key => $written) {
+                if ($key !== $name && str_contains(" {$key} ", " {$name} ")) {
+                    $longer[$name][] = $written;
+                }
+            }
+        }
+
         return new self(
-            $this->emails,
-            array_values(array_diff($this->names, $others->names)),
-            array_values(array_diff($this->phones, $others->phones)),
+            array_values(array_diff($this->emails, $others->emails)),
+            array_diff_key($this->names, $others->names),
+            $this->phones->without($others->phones),
+            $longer,
         );
+    }
+
+    public function withoutAddresses(): self
+    {
+        return new self([], $this->names, $this->phones);
+    }
+
+    public function hasAddress(?string $email): bool
+    {
+        return in_array(self::emailKey($email), $this->emails, true);
     }
 
     /** The text with the given words in place of whatever names the person */
@@ -115,10 +125,10 @@ final readonly class ContactDetails
         return $text;
     }
 
-    /** Whether a stored telephone is one of theirs */
-    public function hasPhone(?string $phone): bool
+    /** A telephone field without theirs */
+    public function takeOutOfTelephones(#[SensitiveParameter] string $field): ?string
     {
-        return array_intersect(self::phoneKeys($phone), $this->phones) !== [];
+        return $this->phones->takeOutOf($field);
     }
 
     public static function emailKey(?string $email): string
@@ -132,76 +142,35 @@ final readonly class ContactDetails
         $apart = Normalizer::normalize($name, Normalizer::FORM_D);
         $plain = (string) preg_replace('/\p{M}+/u', '', is_string($apart) ? $apart : $name);
 
+        foreach (self::MARKS as $marks) {
+            $plain = (string) preg_replace('/['.preg_quote($marks, '/').']/u', mb_substr($marks, 0, 1), $plain);
+        }
+
         return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $plain)));
     }
 
     /**
-     * The numbers of a telephone field, which may hold more than one, whatever separates them
-     * («612 345 678 / 910 000 000», «612345678 910000000»), each with its last digits only.
-     *
-     * @return list<string>
+     * @param  list<string>  $longer  names it is not looked for in
      */
-    public static function phoneKeys(?string $phone): array
+    private function namePattern(string $name, array $longer): string
     {
-        $keys = [];
+        $build = static function (callable $word) use ($name, $longer): string {
+            $whole = static fn (string $written): string => '(?<![\p{L}\p{N}])'
+                .implode('\s+', array_map($word, preg_split('/\s+/u', trim($written)) ?: []))
+                .'(?![\p{L}\p{N}\p{M}])';
+            $skipped = $longer === [] ? '' : '(?:'.implode('|', array_map($whole, $longer)).')(*SKIP)(*FAIL)|';
 
-        // A «+» starts another number
-        foreach (preg_split('/[^\d \t\x{A0}.\-()+]+|(?=\+)/u', (string) $phone) ?: [] as $number) {
-            preg_match_all('/\d+/', $number, $groups);
-            $digits = implode('', $groups[0]);
+            return '/'.$skipped.$whole($name).'/iu';
+        };
+        $anyAccent = $build($this->anyAccent(...));
 
-            if (strlen($digits) < self::MIN_PHONE_DIGITS) {
-                continue;
-            }
-
-            $keys[] = substr($digits, -self::NATIONAL_PHONE_DIGITS);
-
-            if (strlen($digits) > self::MAX_PHONE_DIGITS) {
-                $keys = [...$keys, ...self::numbersIn($groups[0])];
-            }
-        }
-
-        return array_values(array_unique($keys));
+        // Every accent of a very long name does not fit in a pattern: then as it is written
+        return @preg_match($anyAccent, '') === false
+            ? $build(static fn (string $word): string => preg_quote($word, '/'))
+            : $anyAccent;
     }
 
-    /**
-     * Several numbers with nothing but spaces between them: which digits make one cannot be told, so
-     * every run of groups as long as a number counts.
-     *
-     * @param  list<string>  $groups
-     * @return list<string>
-     */
-    private static function numbersIn(array $groups): array
-    {
-        $numbers = [];
-
-        foreach (array_keys($groups) as $start) {
-            $run = '';
-
-            foreach (array_slice($groups, $start) as $group) {
-                $run .= $group;
-
-                if (strlen($run) >= self::NATIONAL_PHONE_DIGITS) {
-                    $numbers[] = substr($run, -self::NATIONAL_PHONE_DIGITS);
-
-                    // Written with nothing in between at all, one after the other, with a prefix or without
-                    foreach ([$run, (string) preg_replace('/^(?:00)?34/', '', $run)] as $digits) {
-                        foreach (str_split($digits, self::NATIONAL_PHONE_DIGITS) as $number) {
-                            if (strlen($number) === self::NATIONAL_PHONE_DIGITS) {
-                                $numbers[] = $number;
-                            }
-                        }
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        return $numbers;
-    }
-
-    /** A pattern for a word, already without accents, whatever accents it is written with */
+    /** A pattern for a word, whatever accents and marks it is written with */
     private function anyAccent(string $word): string
     {
         /** @var array<string, string>|null $accented */
@@ -210,21 +179,34 @@ final readonly class ContactDetails
         if ($accented === null) {
             $accented = [];
 
-            foreach (range(0xC0, 0x24F) as $code) {
+            foreach ([...range(0xC0, 0x24F), ...range(0x1E00, 0x1EFF)] as $code) {
                 $letter = mb_chr($code);
                 $plain = self::nameKey($letter);
 
-                if (preg_match('/^[a-z]$/', $plain) === 1) {
+                if (mb_strtolower($letter) === $letter && preg_match('/^[a-z]$/', $plain) === 1) {
                     $accented[$plain] = ($accented[$plain] ?? '').$letter;
                 }
             }
         }
 
+        $composed = Normalizer::normalize($word, Normalizer::FORM_C);
         $pattern = '';
 
-        foreach (mb_str_split($word) as $letter) {
+        foreach (mb_str_split(is_string($composed) ? $composed : $word) as $letter) {
+            if (preg_match('/^\p{M}$/u', $letter) === 1) {
+                // Taken by the letter before it
+                continue;
+            }
+
+            $plain = self::nameKey($letter);
+            $same = $letter.$plain.($accented[$plain] ?? '');
+
+            foreach (self::MARKS as $marks) {
+                $same .= ! str_contains($marks, $letter) ? '' : $marks;
+            }
+
             // As one letter, or with the mark apart
-            $pattern .= (isset($accented[$letter]) ? '['.$letter.$accented[$letter].']' : preg_quote($letter, '/')).'\p{M}*+';
+            $pattern .= '['.preg_quote($same, '/').']\p{M}*+';
         }
 
         return $pattern;

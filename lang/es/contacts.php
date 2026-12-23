@@ -49,6 +49,7 @@ return [
         'status' => 'Estado',
         'website' => 'Sitio web',
         'email' => 'Correo electrónico',
+        'email_is_shared' => 'Este correo lo usan varias personas',
         'phone' => 'Teléfono',
         'address' => 'Dirección',
         'notes' => 'Notas',
@@ -73,6 +74,7 @@ return [
     ],
 
     'hints' => [
+        'email_is_shared' => 'Márcalo si es el correo general de la organización. Así nadie que escriba desde él recibe ni borra los datos de esta persona.',
         'person_notes' => 'La persona puede leer estas notas si pide una copia de sus datos. No escribas aquí datos de otras personas.',
         'body' => 'Si eliges una persona, podrá leer este texto si pide una copia de sus datos.',
         'review_on' => 'Cuándo conviene volver a mirar el acuerdo. Se avisa una vez por fecha. Poner una nueva es el gesto de "lo he revisado".',
@@ -143,7 +145,9 @@ return [
         'organization_description' => 'Se borrará la organización con todas sus personas, su historial, sus acuerdos y sus vínculos, y no se podrá recuperar. Si solo quieres dejar de verla en la lista, archívala: se conserva todo.',
         'organization_check' => 'Entiendo que se borrarán también sus personas, historial, acuerdos y vínculos, y que no se puede deshacer',
         'person_heading' => 'Borrar la persona de contacto',
-        'person_description' => 'Se borrará del todo. Sus entradas del historial se quedan sin persona, pero el texto libre del historial puede seguir nombrándola.',
+        'person_description' => 'Se borrará su ficha. Sus entradas del historial se quedan sin persona elegida, y los textos que la nombran no cambian, salvo que marques la primera opción.',
+        'person_everywhere' => 'Borrar también sus datos del historial y de los textos',
+        'person_everywhere_hint' => 'Vacía las entradas del historial en las que está elegida y quita su nombre completo, su correo y su teléfono de los demás textos. Márcalo si ha pedido que borréis sus datos.',
         'person_check' => 'Entiendo que se borrará del todo y que no se puede deshacer',
         'agreement_heading' => 'Borrar el acuerdo',
         'agreement_description' => 'Se borrará el acuerdo con sus condiciones, fechas y vínculos, y no se podrá recuperar. Si ya no está vigente, márcalo como terminado: se conserva.',

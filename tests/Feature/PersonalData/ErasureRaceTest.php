@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace Modules\Contacts\Tests\Feature\PersonalData;
 
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Modules\Contacts\Domain\Enums\InteractionKind;
 use Modules\Contacts\Domain\Exceptions\ChangedMeanwhileException;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
+use Modules\Contacts\Infrastructure\PersonalData\TeamPersonalDataSource;
 use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -114,6 +119,62 @@ final class ErasureRaceTest extends ModuleTestCase
 
         $this->assertTrue($changed);
         $this->assertSame('Llamar al [dato retirado]', DB::table('contacts_agreements')->where('organization_id', $this->shop)->value('conditions'));
+    }
+
+    /**
+     * Two erasures, or one and the deletion of an organization, never wait for each other: whatever is
+     * still to be held always comes after what is already held.
+     */
+    public function test_rows_are_always_held_in_the_same_order(): void
+    {
+        $user = UserModel::factory()->create();
+        $shops = [];
+        foreach (['Uno', 'Dos', 'Tres'] as $name) {
+            $shop = OrganizationModel::query()->create(['name' => $name, 'type' => 'shop', 'notes' => 'Con Marta García']);
+            $agreement = $shop->agreements()->create(['title' => 'De Marta García', 'kind' => 'other', 'responsible_id' => $user->id]);
+            $shop->agreements()->create(['title' => 'Descuento', 'kind' => 'discount', 'responsible_id' => $user->id]);
+            $shop->interactions()->create(['occurred_on' => '2026-11-10', 'kind' => 'call', 'body' => 'Sin nadie', 'author_id' => $user->id, 'agreement_id' => $agreement->id]);
+            $shop->people()->create(['name' => "Otra {$name}", 'notes' => 'Amiga de Marta García']);
+            $shop->links()->create(['record_type' => 'core.event', 'record_id' => $name, 'created_by' => $user->id]);
+            $shops[] = $shop;
+        }
+
+        $order = ['contacts_organizations', 'contacts_people', 'contacts_agreements', 'contacts_interactions', 'contacts_links'];
+        $held = [];
+        $last = -1;
+        $outOfOrder = [];
+        $releases = 0;
+        Event::listen(static function (TransactionRolledBack $event) use (&$held, &$last, &$releases): void {
+            $held = [];
+            $last = -1;
+            $releases++;
+        });
+        DB::connection()->listen(static function (QueryExecuted $query) use (&$held, &$last, &$outOfOrder, $order): void {
+            if (preg_match('/from "(contacts_\w+)".* for (?:no key )?update$/', $query->sql, $match) !== 1) {
+                return;
+            }
+
+            $rank = (int) array_search($match[1], $order, true);
+            $new = array_diff(array_map(strval(...), $query->bindings), $held);
+
+            // Nor the same table twice: its rows are held by id
+            if ($new !== [] && $rank <= $last) {
+                $outOfOrder[] = $query->sql;
+            }
+
+            $held = [...$held, ...$new];
+            $last = $new === [] ? $last : max($last, $rank);
+        });
+
+        $subject = PersonalDataSubject::forAccount((string) $user->id, $this->email());
+        DB::transaction(static function () use ($subject): void {
+            app(PeoplePersonalDataSource::class)->eraseFor($subject);
+            app(TeamPersonalDataSource::class)->eraseFor($subject);
+        });
+
+        $this->assertSame([], $outOfOrder);
+        $this->assertGreaterThan(0, $releases);
+        $this->assertSame('Con [dato retirado]', $shops[2]->refresh()->notes);
     }
 
     public function test_no_entry_is_added_with_somebody_who_is_going(): void

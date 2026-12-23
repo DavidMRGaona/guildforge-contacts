@@ -9,16 +9,19 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Contacts\Filament\Actions\ContactActions;
 use Modules\Contacts\Filament\Concerns\RefusesStaleDialogs;
+use Modules\Contacts\Infrastructure\PersonalData\ContactDetails;
 
 /**
  * The «Personas de contacto» tab of an organization. A person never lives outside one.
@@ -77,12 +80,24 @@ class PeopleRelationManager extends RelationManager
             TextInput::make('email')
                 ->label(__('contacts::contacts.fields.email'))
                 ->email()
-                ->maxLength(255),
+                ->maxLength(255)
+                ->live(onBlur: true)
+                // Another address is not shared until somebody says so
+                ->afterStateUpdated(function (Set $set, ?string $state, ?string $old): void {
+                    if (filled($old) && ContactDetails::emailKey($state) !== ContactDetails::emailKey($old)) {
+                        $set('email_is_shared', false);
+                    }
+                }),
 
             TextInput::make('phone')
                 ->label(__('contacts::contacts.fields.phone'))
                 ->tel()
                 ->maxLength(40),
+
+            Checkbox::make('email_is_shared')
+                ->label(__('contacts::contacts.fields.email_is_shared'))
+                ->helperText(__('contacts::contacts.hints.email_is_shared'))
+                ->columnSpanFull(),
 
             Textarea::make('notes')
                 ->label(__('contacts::contacts.fields.notes'))

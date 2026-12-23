@@ -40,8 +40,8 @@ return [
         'mentions' => '{1} Se te nombra en :count texto interno sobre otras personas u organizaciones. No se incluye porque no trata de ti. Si pides el borrado, se quitan de él tu nombre completo, tu email y tu teléfono.|[2,*] Se te nombra en :count textos internos sobre otras personas u organizaciones. No se incluyen porque no tratan de ti. Si pides el borrado, se quitan de ellos tu nombre completo, tu email y tu teléfono.',
         'notice' => 'Aviso',
         'shared' => [
-            'copy' => 'Hay más de una persona de contacto con este email y no se puede saber cuál eres. Escribe a la asociación para pedir tu copia.',
-            'erasure' => 'Hay más de una persona de contacto con este email y no se puede saber cuál eres, así que no se cambia ninguna. Escribe a la asociación para que lo revise. La fecha es el plazo que tiene para responderte (art. 12.3 del RGPD).',
+            'copy' => 'No podemos confirmar qué datos son tuyos con este email. Escribe a la asociación para pedir tu copia.',
+            'erasure' => 'No podemos confirmar qué datos son tuyos con este email, así que no se cambia nada. Escribe a la asociación para que lo revise. La fecha es el plazo que tiene para responderte (art. 12.3 del RGPD).',
         ],
     ],
 

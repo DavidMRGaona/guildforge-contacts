@@ -11,6 +11,8 @@ use Filament\Notifications\Notification;
 use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 
 /**
  * The actions of the organization page and list, built once so the row menu and the page header
@@ -65,8 +67,16 @@ final class ContactActions
     public static function deletePerson(): DeleteAction
     {
         return self::withSecondConfirmation(
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->using(static function (PersonModel $record, array $data, ContactsWriter $writer): bool {
+                    $writer->deletePerson($record, (bool) ($data['everywhere'] ?? false));
+
+                    return true;
+                }),
             'person',
+            Checkbox::make('everywhere')
+                ->label(__('contacts::contacts.delete.person_everywhere'))
+                ->helperText(__('contacts::contacts.delete.person_everywhere_hint')),
         );
     }
 
@@ -81,13 +91,14 @@ final class ContactActions
     /**
      * @param  'organization'|'person'|'agreement'  $subject
      */
-    private static function withSecondConfirmation(DeleteAction $action, string $subject): DeleteAction
+    private static function withSecondConfirmation(DeleteAction $action, string $subject, Checkbox ...$before): DeleteAction
     {
         return $action
             ->requiresConfirmation()
             ->modalHeading(__('contacts::contacts.delete.'.$subject.'_heading'))
             ->modalDescription(__('contacts::contacts.delete.'.$subject.'_description'))
             ->schema([
+                ...$before,
                 Checkbox::make('confirmation')
                     ->label(__('contacts::contacts.delete.'.$subject.'_check'))
                     ->accepted()

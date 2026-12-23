@@ -41,14 +41,15 @@ Dos fuentes del contrato de datos personales del core (`docs/modules/personal-da
 | `contacts.people` | Personas de contacto y su historial, el correo y el teléfono de una organización cuando son de una persona, y lo que las nombra en los demás textos. Se buscan por el correo, con cuenta (solo verificado) o sin ella | Se borra la ficha y se vacía el texto de sus entradas. En los demás textos, su nombre completo, correo y teléfono pasan a "[dato retirado]" |
 | `contacts.team` | Entradas escritas, acuerdos a cargo y vínculos creados por una cuenta | Se quita la cuenta y se queda el resto |
 
-- **Correo compartido** por personas con nombres distintos: no se exporta ni se borra nada, se responde con un motivo neutro y queda un aviso en el registro, sin el correo.
-- **Lo que nadie más tiene**: un nombre o un teléfono que también está en otra ficha no se busca en los textos.
+- **Correo compartido** (`contacts_people.email_is_shared`, o personas con nombres distintos y el mismo correo): no se exporta ni se borra nada, se responde con un motivo neutro y queda un aviso en el registro, sin el correo. La marca se pone sola en las fichas que quedan cuando una de ellas se borra o cambia de correo.
+- **Desde el panel**, al borrar una persona se puede quitar también de su historial y de los demás textos (`ContactsEraser::eraseCard()`).
+- **Lo que nadie más tiene**: un nombre o un teléfono que también está en otra ficha no se busca en los textos, ni un nombre dentro de otro más largo de otra ficha.
 - Todo lo que guarda el panel pasa por `ContactsWriter`: un formulario abierto antes de un borrado no se guarda, y una cuenta anonimizada no vuelve a quedar como autora ni como responsable.
-- Los avisos de revisión declaran el acuerdo (`contacts.agreement`) y se olvidan si se retira un nombre de su título o se borra.
+- Si se retira un nombre del título de un acuerdo, se olvidan sus avisos, sus líneas del resumen diario y sus silencios (`AgreementMailSubject::forget()`), en la misma transacción.
 
 ## Requisitos
 
-- Core de GuildForge `^3.120.0`.
+- Core de GuildForge `^3.117.0`.
 - PHP 8.5 o superior, Laravel 13 o superior, Filament 5.
 
 En desarrollo: todavía no hay ninguna versión publicada.

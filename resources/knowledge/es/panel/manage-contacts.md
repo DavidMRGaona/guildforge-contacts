@@ -28,7 +28,9 @@ Estos pasos son para quien puede **gestionar** contactos. Qué es cada cosa y c�
 > [!WARNING]
 > Si dudas, archiva. Un acuerdo terminado se marca como **Terminado**. No hace falta borrarlo.
 
-Borrar una persona de contacto la elimina del todo. Sus entradas del historial se quedan sin persona, pero el texto que escribiste en ellas puede seguir nombrándola.
+Al borrar a una persona de contacto se elimina su ficha, y sus entradas del historial se quedan sin persona elegida. Si marcas **Borrar también sus datos del historial y de los textos**, esas entradas se quedan además sin texto, y su nombre completo, su correo y su teléfono se quitan de los demás textos. No se puede deshacer.
+
+Si varias personas usan el mismo correo, marca en su ficha **Este correo lo usan varias personas**.
 
 ## Anotar en el historial
 

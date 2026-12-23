@@ -13,6 +13,8 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\LinkModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\ContactDetails;
+use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 
 /**
  * Saves what the panel's forms write without bringing back what an erasure took away while they were
@@ -23,6 +25,8 @@ final readonly class ContactsWriter
 {
     /** Columns that name an account of the team */
     private const array ACCOUNT_COLUMNS = ['author_id', 'responsible_id', 'created_by'];
+
+    public function __construct(private ContactsEraser $eraser) {}
 
     /**
      * @throws ChangedMeanwhileException when the person of a new entry is gone
@@ -48,6 +52,10 @@ final readonly class ContactsWriter
             $record->fill($data);
             $this->leaveOutErased($record);
 
+            if ($record instanceof PersonModel) {
+                $this->holdWithWhoeverSharesTheAddress($record);
+            }
+
             $stored = $record->newQuery()->whereKey($record->getKey())->lock('for no key update')->first();
 
             if ($stored === null || ! hash_equals($stored->fingerprint(), $read)) {
@@ -59,6 +67,31 @@ final readonly class ContactsWriter
             // As the database gives it: a day comes back written otherwise
             return $record->newQuery()->whereKey($record->getKey())->firstOrFail()->fingerprint();
         });
+    }
+
+    /**
+     * @param  bool  $everywhere  also from the history with them and from every text that names them
+     */
+    public function deletePerson(PersonModel $person, bool $everywhere): void
+    {
+        DB::transaction(function () use ($person, $everywhere): void {
+            if ($everywhere) {
+                $this->eraser->eraseCard($person);
+
+                return;
+            }
+
+            $this->holdWithWhoeverSharesTheAddress($person);
+            $person->delete();
+        });
+    }
+
+    /** Those left with the address may be marked: held by id with this one, as an erasure does */
+    private function holdWithWhoeverSharesTheAddress(PersonModel $person): void
+    {
+        $sharing = PersonModel::query()->withAddress(ContactDetails::emailKey($person->getOriginal('email')))->pluck('id');
+
+        PersonModel::query()->whereKey([$person->id, ...$sharing])->orderBy('id')->lock('for no key update')->get(['id']);
     }
 
     private function leaveOutErased(Model $record): void

@@ -108,9 +108,12 @@ final readonly class TeamPersonalDataSource implements PersonalDataSourceInterfa
             return PersonalDataErasureDTO::erased();
         }
 
-        $changed = $this->forget(AgreementModel::query(), 'responsible_id', $userId)
-            + $this->forget(InteractionModel::query(), 'author_id', $userId)
-            + $this->forget(LinkModel::query(), 'created_by', $userId);
+        new HeldRows(agreements: $this->idsOf(AgreementModel::query(), 'responsible_id', $userId), interactions: $this->idsOf(InteractionModel::query(), 'author_id', $userId))->hold();
+        LinkModel::query()->where('created_by', $userId)->orderBy('id')->lock('for no key update')->get(['id']);
+
+        $changed = AgreementModel::query()->where('responsible_id', $userId)->update(['responsible_id' => null])
+            + InteractionModel::query()->where('author_id', $userId)->update(['author_id' => null])
+            + LinkModel::query()->where('created_by', $userId)->update(['created_by' => null]);
 
         return $changed > 0 ? PersonalDataErasureDTO::anonymized() : PersonalDataErasureDTO::erased();
     }
@@ -119,13 +122,11 @@ final readonly class TeamPersonalDataSource implements PersonalDataSourceInterfa
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $rows
+     * @return list<string>
      */
-    private function forget(Builder $rows, string $column, string $userId): int
+    private function idsOf(Builder $rows, string $column, string $userId): array
     {
-        // Held by id first, so two erasures at once take them in the same order
-        $ids = (clone $rows)->where($column, $userId)->orderBy('id')->lock('for no key update')->pluck('id');
-
-        return $rows->whereKey($ids->all())->update([$column => null]);
+        return array_values($rows->where($column, $userId)->pluck('id')->map(strval(...))->all());
     }
 
     /**

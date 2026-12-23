@@ -22,6 +22,11 @@ final readonly class ContactsChanges
         public array $interactions,
     ) {}
 
+    public function isEmpty(): bool
+    {
+        return $this->organizations === [] && $this->people === [] && $this->agreements === [] && $this->interactions === [];
+    }
+
     /**
      * How many texts that are not about the person name them.
      *

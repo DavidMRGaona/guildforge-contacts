@@ -8,7 +8,6 @@ use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Domain\PersonalData\PersonalDataErasureOutcome;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
-use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +16,6 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Contacts\Domain\Enums\AgreementKind;
 use Modules\Contacts\Domain\Enums\InteractionKind;
 use Modules\Contacts\Domain\Enums\OrganizationType;
-use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
@@ -25,12 +23,9 @@ use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceTestCase;
-use Tests\Support\SiteNotifications\AssertsNamedPeople;
 
 final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
 {
-    use AssertsNamedPeople;
-
     private const string EMAIL = 'marta@example.test';
 
     protected ?string $moduleName = 'contacts';
@@ -115,7 +110,7 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         // A new column must be looked at: does it hold anything about somebody?
         $known = [
             'contacts_organizations' => ['id', 'name', 'type', 'status', 'website', 'email', 'phone', 'address', 'notes', 'created_at', 'updated_at'],
-            'contacts_people' => ['id', 'organization_id', 'name', 'role', 'email', 'phone', 'notes', 'created_at', 'updated_at'],
+            'contacts_people' => ['id', 'organization_id', 'name', 'role', 'email', 'email_is_shared', 'phone', 'notes', 'created_at', 'updated_at'],
             'contacts_interactions' => ['id', 'organization_id', 'occurred_on', 'kind', 'body', 'person_id', 'author_id', 'created_at', 'updated_at', 'agreement_id'],
             'contacts_agreements' => ['id', 'organization_id', 'title', 'kind', 'status', 'starts_on', 'ends_on', 'review_on', 'conditions', 'document_url', 'responsible_id', 'last_reminded_for', 'created_at', 'updated_at'],
             'contacts_links' => ['id', 'organization_id', 'agreement_id', 'record_type', 'record_id', 'created_by', 'created_at', 'updated_at'],
@@ -205,14 +200,15 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         });
 
         $exported = $this->exported($subject);
-        foreach (['Marta', 'Pedro', 'pedidos', 'descuento'] as $private) {
+        foreach (['Marta', 'Pedro', 'pedidos', 'descuento', 'más de una', 'otra persona'] as $private) {
             $this->assertStringNotContainsString($private, $exported);
         }
         $this->assertStringContainsString('Escribe a la asociación', $exported);
 
         $erasure = $this->erase($subject);
         $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $erasure->outcome);
-        $this->assertStringContainsString('no se cambia ninguna', (string) $erasure->retentionReason);
+        $this->assertStringContainsString('No podemos confirmar', (string) $erasure->retentionReason);
+        $this->assertStringNotContainsString('más de una', (string) $erasure->retentionReason);
         $this->assertSame($before, $this->everything());
         $this->assertSame('Hablamos del descuento.', $entry->refresh()->body);
 
@@ -337,23 +333,137 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertModelExists($contact);
     }
 
-    public function test_the_notices_about_an_agreement_that_named_the_person_go(): void
+    public function test_only_the_texts_of_an_agreement_that_named_the_person_change(): void
     {
         $shop = $this->organization();
         $this->person($shop, ['email' => self::EMAIL]);
         $named = $shop->agreements()->create(['title' => 'Taller de Marta García', 'kind' => AgreementKind::Other]);
         $other = $shop->agreements()->create(['title' => 'Descuento', 'kind' => AgreementKind::Discount, 'conditions' => 'Lo lleva Marta García']);
-        $gone = PersonReference::of(AgreementModel::NOTICE_REFERENCE, $named->id);
-        $stays = PersonReference::of(AgreementModel::NOTICE_REFERENCE, $other->id);
-        $this->keepNoticesNaming($gone);
-        $this->keepNoticesNaming($stays);
 
         $this->erase();
 
-        $this->assertNoNoticeNames($gone);
-        $this->assertSame([1, 1], $this->noticesNaming($stays));
         $this->assertSame('Taller de [dato retirado]', $named->refresh()->title);
-        $this->assertSame('Lo lleva [dato retirado]', $other->refresh()->conditions);
+        $this->assertSame(['Descuento', 'Lo lleva [dato retirado]'], [$other->refresh()->title, $other->conditions]);
+    }
+
+    #[DataProvider('namesInsideOthers')]
+    public function test_a_name_inside_the_longer_one_of_somebody_else_stays(string $name, string $longer): void
+    {
+        $shop = $this->organization(['notes' => "Viene {$longer} con {$name}. Llamar a {$longer}."]);
+        $this->person($shop, ['name' => $name, 'email' => self::EMAIL]);
+        $this->person($shop, ['name' => $longer, 'email' => 'otra@example.test']);
+
+        $this->erase();
+
+        $this->assertSame("Viene {$longer} con [dato retirado]. Llamar a {$longer}.", $shop->refresh()->notes);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function namesInsideOthers(): iterable
+    {
+        yield 'at the start' => ['Marta Ruiz', 'Marta Ruiz Gómez'];
+        yield 'a compound name' => ['José Luis', 'José Luis Soto'];
+        yield 'at the end' => ['Ana Pérez', 'María Ana Pérez'];
+    }
+
+    public function test_the_copy_hides_the_others_but_not_the_person_whose_name_holds_theirs(): void
+    {
+        $shop = $this->organization();
+        $contact = $this->person($shop, ['name' => 'Marta Ruiz Gómez', 'email' => self::EMAIL]);
+        $this->person($shop, ['name' => 'Marta Ruiz', 'email' => 'otra@example.test']);
+        $this->entry($shop, ['person_id' => $contact->id, 'body' => 'Marta Ruiz Gómez viene con Marta Ruiz.']);
+
+        $this->assertStringContainsString('Marta Ruiz Gómez viene con [otra persona].', $this->exported());
+    }
+
+    #[DataProvider('namesOfAnyAlphabet')]
+    public function test_a_name_is_found_whatever_its_letters(string $name, string $written): void
+    {
+        $shop = $this->organization(['notes' => "Preguntar por {$written}."]);
+        $this->person($shop, ['name' => $name, 'email' => self::EMAIL]);
+
+        $this->erase();
+
+        $this->assertSame('Preguntar por [dato retirado].', $shop->refresh()->notes);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function namesOfAnyAlphabet(): iterable
+    {
+        yield 'Vietnamese' => ['Nguyễn Thị Hà', 'Nguyễn Thị Hà'];
+        yield 'Vietnamese without marks' => ['Nguyễn Thị Hà', 'Nguyen Thi Ha'];
+        yield 'Cyrillic' => ['Сергей Иванов', 'Сергей ИВАНОВ'];
+        yield 'marks apart' => ['Сергей Иванов', "Серге\u{0438}\u{0306} Иванов"];
+        yield 'another apostrophe' => ["Sinéad O'Brien", 'Sinéad O’Brien'];
+        yield 'the other way round' => ['Sinéad O’Brien', "Sinead O'Brien"];
+    }
+
+    #[DataProvider('telephonesAsWritten')]
+    public function test_a_telephone_is_found_as_the_card_has_it(string $phone, string $written): void
+    {
+        $shop = $this->organization(['notes' => "Llamar al {$written}."]);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => $phone]);
+
+        $this->erase();
+
+        $this->assertSame('Llamar al [dato retirado].', $shop->refresh()->notes);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function telephonesAsWritten(): iterable
+    {
+        yield 'North American' => ['+1 (212) 555-0123', '+1 (212) 555-0123'];
+        yield 'North American, spaced otherwise' => ['+1 (212) 555-0123', '0012125550123'];
+        yield 'British' => ['+44 20 7946 0958', '+44 20 7946 0958'];
+        yield 'German, long' => ['+49 1512 34567890', '+49 1512 34567890'];
+        yield 'with an extension' => ['910000000 ext. 12', '910000000 ext. 12'];
+        yield 'with an extension, spaced otherwise' => ['910 000 000, extensión 12', '910000000 ext 12'];
+    }
+
+    public function test_the_telephone_of_a_switchboard_is_not_of_whoever_has_an_extension(): void
+    {
+        $shop = $this->organization(['phone' => '910 000 000', 'notes' => 'Centralita: 910000000. Marta: 910000000 ext. 12']);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '910000000 ext. 12']);
+
+        $this->erase();
+
+        $shop->refresh();
+        $this->assertSame(['910 000 000', 'Centralita: 910000000. Marta: [dato retirado]'], [$shop->phone, $shop->notes]);
+    }
+
+    #[DataProvider('telephonesOfAnOrganization')]
+    public function test_only_their_number_leaves_the_telephones_of_the_organization(string $phones, ?string $left): void
+    {
+        $shop = $this->organization(['phone' => $phones]);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '612345678']);
+        $this->person($shop, ['name' => 'Pedro Ruiz']);
+
+        $this->erase();
+
+        $this->assertSame($left, $shop->refresh()->phone);
+    }
+
+    /** @return iterable<string, array{string, string|null}> */
+    public static function telephonesOfAnOrganization(): iterable
+    {
+        yield 'only theirs' => ['+34 612 345 678', null];
+        yield 'first of two' => ['612345678 / 910000000', '910000000'];
+        yield 'last of two' => ['910 000 000, 612345678', '910 000 000'];
+        yield 'with nothing between' => ['910000000 612345678', '910000000'];
+        yield 'with whose it is' => ['910000000 / 612345678 (Marta)', '910000000'];
+        yield 'none of them' => ['910000000 / 920000000', '910000000 / 920000000'];
+    }
+
+    public function test_who_works_alone_loses_the_telephone_of_the_organization_too(): void
+    {
+        $shop = $this->organization(['email' => self::EMAIL, 'phone' => '910000000']);
+        $this->person($shop, ['email' => self::EMAIL]);
+
+        $this->assertStringContainsString('910000000', $this->exported());
+        $this->erase();
+
+        $shop->refresh();
+        $this->assertSame([null, null], [$shop->email, $shop->phone]);
     }
 
     public function test_a_title_that_grows_still_fits(): void

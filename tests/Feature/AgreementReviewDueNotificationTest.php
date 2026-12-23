@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\Contacts\Tests\Feature;
 
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
+use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationItemDTO;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +20,7 @@ use Modules\Contacts\Filament\Resources\AgreementResource;
 use Modules\Contacts\Filament\Resources\OrganizationResource;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
 use Modules\Contacts\Notifications\AgreementReviewDueNotification;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -138,6 +141,43 @@ final class AgreementReviewDueNotificationTest extends ModuleTestCase
 
         $this->assertSame([], $sent);
         $this->assertBellIsAbout($admin);
+    }
+
+    public function test_erasing_who_a_title_named_takes_everything_kept_with_that_title(): void
+    {
+        $admin = UserModel::factory()->admin()->create();
+        $named = $this->agreement('Taller de Marta García');
+        $kept = $this->agreement('Local', 'Ateneo');
+        $named->organization->people()->create(['name' => 'Marta García', 'email' => 'marta@example.test']);
+
+        foreach ([$named, $kept] as $agreement) {
+            $admin->notify(AgreementReviewDueNotification::forAgreement($agreement));
+            app(MailSubjectMuteServiceInterface::class)->mute($admin, AgreementReviewDueNotification::forAgreement($agreement)->mailSubject());
+        }
+
+        $this->eraseMarta();
+
+        $this->assertBellIsAbout($admin, 'Local');
+        $this->assertSame(['Local'], DB::table('user_mail_subject_mutes')->pluck('label')->all());
+    }
+
+    public function test_an_erasure_fails_when_what_was_told_cannot_be_forgotten(): void
+    {
+        $named = $this->agreement('Taller de Marta García');
+        $named->organization->people()->create(['name' => 'Marta García', 'email' => 'marta@example.test']);
+        $this->mock(MailSubjectMuteServiceInterface::class)->shouldReceive('forgetSubject')->andThrow(new RuntimeException('down'));
+
+        try {
+            $this->eraseMarta();
+            $this->fail('It looked done.');
+        } catch (RuntimeException) {
+            $this->assertSame('Taller de Marta García', $named->refresh()->title);
+        }
+    }
+
+    private function eraseMarta(): void
+    {
+        DB::transaction(static fn () => app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail('marta@example.test')));
     }
 
     public function test_an_organization_without_agreements_is_deleted_as_before(): void

@@ -90,9 +90,18 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
 
         foreach ($changes->organizations as $id => $changed) {
             $organization = OrganizationModel::query()->find($id);
-            $details = $organization instanceof OrganizationModel ? $organization->only(array_values(array_intersect(['email', 'phone'], array_keys($changed)))) : [];
 
-            if ($organization instanceof OrganizationModel && $details !== []) {
+            if (! $organization instanceof OrganizationModel) {
+                continue;
+            }
+
+            $details = array_filter([
+                'email' => array_key_exists('email', $changed) ? $organization->email : null,
+                // A second number may be of somebody else there
+                'phone' => array_key_exists('phone', $changed) ? $this->withoutOthers($organization->phone, $contacts) : null,
+            ]);
+
+            if ($details !== []) {
                 $organizations[] = ['organization' => $organization->name, ...$details];
             }
         }
@@ -127,7 +136,7 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
             return PersonalDataErasureDTO::erased();
         }
 
-        $shared = $this->eraser->erase($email);
+        $shared = $this->eraser->erase($email, $subject->userId());
 
         if ($shared instanceof Collection) {
             // Once it is done: this also runs for a preview that is rolled back

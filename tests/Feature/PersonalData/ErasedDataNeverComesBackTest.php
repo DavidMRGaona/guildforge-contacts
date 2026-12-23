@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Contacts\Tests\Feature\PersonalData;
 
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
-use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\DB;
@@ -28,14 +27,12 @@ use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
 use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
-use Tests\Support\SiteNotifications\AssertsNamedPeople;
 
 /**
  * Whatever was open while somebody was erased saves nothing of theirs (contacts#29).
  */
 final class ErasedDataNeverComesBackTest extends ModuleTestCase
 {
-    use AssertsNamedPeople;
     use InteractsWithModulePanel;
 
     protected ?string $moduleName = 'contacts';
@@ -207,20 +204,5 @@ final class ErasedDataNeverComesBackTest extends ModuleTestCase
         // A deactivated one may come back
         $writer->update($this->agreement, ['responsible_id' => $away->id], $this->agreement->fingerprint());
         $this->assertSame($away->id, $this->agreement->refresh()->responsible_id);
-    }
-
-    public function test_deleting_an_agreement_or_its_organization_forgets_its_notices(): void
-    {
-        $other = $this->shop->agreements()->create(['title' => 'Descuento', 'kind' => AgreementKind::Discount]);
-        $first = PersonReference::of(AgreementModel::NOTICE_REFERENCE, $this->agreement->id);
-        $second = PersonReference::of(AgreementModel::NOTICE_REFERENCE, $other->id);
-        $this->keepNoticesNaming($first);
-        $this->keepNoticesNaming($second);
-
-        $this->agreement->delete();
-        $this->assertNoNoticeNames($first);
-
-        $this->shop->delete();
-        $this->assertNoNoticeNames($second);
     }
 }
