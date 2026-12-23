@@ -158,7 +158,7 @@ final class AgreementReviewDueNotificationTest extends ModuleTestCase
         $this->eraseMarta();
 
         $this->assertBellIsAbout($admin, 'Local');
-        $this->assertSame(['Local'], DB::table('user_mail_subject_mutes')->pluck('label')->all());
+        $this->assertSame([$kept->id], DB::table('user_mail_subject_mutes')->pluck('subject_id')->all());
     }
 
     public function test_an_erasure_fails_when_what_was_told_cannot_be_forgotten(): void
