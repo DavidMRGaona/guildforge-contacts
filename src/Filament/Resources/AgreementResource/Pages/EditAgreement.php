@@ -6,12 +6,16 @@ namespace Modules\Contacts\Filament\Resources\AgreementResource\Pages;
 
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 use Modules\Contacts\Filament\Actions\ContactActions;
+use Modules\Contacts\Filament\Concerns\RefusesStaleForms;
 use Modules\Contacts\Filament\Resources\AgreementResource;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 
 class EditAgreement extends EditRecord
 {
     use HasKnowledgeGuideAction;
+    use RefusesStaleForms;
 
     protected static string $resource = AgreementResource::class;
 
@@ -31,6 +35,27 @@ class EditAgreement extends EditRecord
         unset($data['organization_id']);
 
         return $data;
+    }
+
+    protected function afterFill(): void
+    {
+        $record = $this->getRecord();
+
+        if ($record instanceof AgreementModel) {
+            $this->rememberWhatIsRead($record);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        if ($record instanceof AgreementModel) {
+            $this->saveUnchanged($record, $data);
+        }
+
+        return $record;
     }
 
     protected function getHeaderActions(): array

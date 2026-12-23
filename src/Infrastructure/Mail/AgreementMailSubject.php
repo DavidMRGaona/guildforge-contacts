@@ -24,17 +24,28 @@ final class AgreementMailSubject
     }
 
     /**
-     * Only once the deletion is committed: a rolled-back one keeps everything.
+     * What anybody keeps of these agreements: who muted them, the lines waiting for the daily summary and
+     * the notices of the bell, which all hold their title. In the caller's transaction, and failing with it.
      */
     public static function forget(string ...$ids): void
     {
-        DB::afterCommit(static function () use ($ids): void {
-            $subjects = app(MailSubjectMuteServiceInterface::class);
+        $subjects = app(MailSubjectMuteServiceInterface::class);
 
+        foreach ($ids as $id) {
+            $subjects->forgetSubject(self::TYPE, $id);
+        }
+    }
+
+    /**
+     * Only once the deletion is committed: a rolled-back one keeps everything.
+     */
+    public static function forgetOnceDeleted(string ...$ids): void
+    {
+        DB::afterCommit(static function () use ($ids): void {
             foreach ($ids as $id) {
                 // The agreement is already gone: a failure here never looks like it was not deleted
                 try {
-                    $subjects->forgetSubject(self::TYPE, $id);
+                    self::forget($id);
                 } catch (Throwable $exception) {
                     Log::error('Could not forget the notices of a deleted agreement.', [
                         'agreement_id' => $id,

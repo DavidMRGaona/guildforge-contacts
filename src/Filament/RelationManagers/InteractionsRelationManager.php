@@ -11,7 +11,6 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -23,7 +22,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Modules\Contacts\Domain\Enums\InteractionKind;
+use Modules\Contacts\Filament\Concerns\RefusesStaleDialogs;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 
 /**
  * The «Historial» tab of an organization: what was talked about, newest first. Plain text on
@@ -31,6 +33,8 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationMode
  */
 class InteractionsRelationManager extends RelationManager
 {
+    use RefusesStaleDialogs;
+
     protected static string $relationship = 'interactions';
 
     /**
@@ -98,6 +102,7 @@ class InteractionsRelationManager extends RelationManager
 
                 Textarea::make('body')
                     ->label(__('contacts::contacts.interaction.body'))
+                    ->helperText(__('contacts::contacts.hints.body'))
                     ->required()
                     ->rows(5)
                     ->maxLength(5000)
@@ -143,6 +148,8 @@ class InteractionsRelationManager extends RelationManager
 
                 TextColumn::make('body')
                     ->label(__('contacts::contacts.interaction.body'))
+                    // Only an erasure leaves an entry with no text
+                    ->placeholder(__('contacts::contacts.interaction.body_erased'))
                     ->wrap()
                     ->lineClamp(3),
             ])
@@ -154,17 +161,18 @@ class InteractionsRelationManager extends RelationManager
                 CreateAction::make()
                     ->label(__('contacts::contacts.relation_managers.interactions.create'))
                     ->modalHeading(__('contacts::contacts.relation_managers.interactions.create'))
-                    // The author is whoever writes it, never a form field
-                    ->mutateDataUsing(function (array $data): array {
-                        $data['author_id'] = auth()->id();
+                    ->using(function (array $data): InteractionModel {
+                        // The author is whoever writes it, never a form field
+                        $entry = new InteractionModel([...$data, 'organization_id' => $this->getOwnerRecord()->getKey(), 'author_id' => auth()->id()]);
+                        $this->orSayItChanged(fn () => app(ContactsWriter::class)->create($entry));
 
-                        return $data;
+                        return $entry;
                     }),
             ])
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
-                    EditAction::make(),
+                    $this->editAction(),
                     DeleteAction::make()
                         ->requiresConfirmation()
                         ->modalHeading(__('contacts::contacts.relation_managers.interactions.delete_heading'))

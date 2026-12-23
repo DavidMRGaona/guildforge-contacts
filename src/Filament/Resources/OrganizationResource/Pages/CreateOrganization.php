@@ -36,6 +36,7 @@ class CreateOrganization extends CreateRecord
                     'name' => $person['name'],
                     'role' => $person['role'] ?? null,
                     'email' => $person['email'] ?? null,
+                    'email_is_shared' => (bool) ($person['email_is_shared'] ?? false),
                     'phone' => $person['phone'] ?? null,
                     'notes' => $person['notes'] ?? null,
                 ]);

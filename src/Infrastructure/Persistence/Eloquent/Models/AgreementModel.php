@@ -18,6 +18,7 @@ use LogicException;
 use Modules\Contacts\Domain\Enums\AgreementKind;
 use Modules\Contacts\Domain\Enums\AgreementStatus;
 use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
 
 /**
  * What the association agreed with an organization and when it is worth looking at again.
@@ -46,6 +47,7 @@ final class AgreementModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+    use TellsWhetherItChanged;
 
     protected $table = 'contacts_agreements';
 
@@ -81,9 +83,7 @@ final class AgreementModel extends Model
             }
         });
 
-        self::deleted(static function (self $agreement): void {
-            AgreementMailSubject::forget($agreement->id);
-        });
+        self::deleted(static fn (self $agreement) => AgreementMailSubject::forgetOnceDeleted($agreement->id));
     }
 
     protected function casts(): array
@@ -96,6 +96,11 @@ final class AgreementModel extends Model
             'review_on' => 'date:Y-m-d',
             'last_reminded_for' => 'date:Y-m-d',
         ];
+    }
+
+    public static function formColumns(): array
+    {
+        return ['title', 'kind', 'status', 'starts_on', 'ends_on', 'review_on', 'conditions', 'document_url', 'responsible_id'];
     }
 
     /**

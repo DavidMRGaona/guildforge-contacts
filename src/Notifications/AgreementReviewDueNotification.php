@@ -22,31 +22,28 @@ use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 
 /**
- * Tells whoever looks after the contacts that an agreement reaches its review day. It carries
- * plain values (the notification is queued) and checks, when it is delivered, that the agreement
- * still exists, and for the bell that it is still open.
+ * Tells whoever looks after the contacts that an agreement reaches its review day. It only carries the
+ * agreement's id: its title may name somebody, so it is read again when each notice is
+ * delivered, and nothing goes out once the agreement is gone or has ended.
  */
 final class AgreementReviewDueNotification extends Notification implements HasMailCategory, HasMailDigestLine, HasMailSubject, HasSiteNotification, ShouldQueue
 {
     use Queueable;
 
-    public function __construct(
-        private readonly string $agreementId,
-        private readonly string $title,
-        private readonly string $organizationName,
-        private readonly string $reviewDate,
-    ) {}
+    public function __construct(private readonly string $agreementId) {}
 
     public static function forAgreement(AgreementModel $agreement): self
     {
-        $agreement->loadMissing('organization');
+        return new self($agreement->id);
+    }
 
-        return new self(
-            $agreement->id,
-            $agreement->title,
-            $agreement->organization->name,
-            $agreement->review_on?->format('d/m/Y') ?? '',
-        );
+    /**
+     * Asked when each channel delivers: nothing is sent, nor kept for the daily summary, where nobody
+     * would take it away.
+     */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $this->openAgreement() instanceof AgreementModel;
     }
 
     public function mailCategory(): string
@@ -56,7 +53,7 @@ final class AgreementReviewDueNotification extends Notification implements HasMa
 
     public function mailSubject(): MailSubjectDTO
     {
-        return AgreementMailSubject::of($this->agreementId, $this->title);
+        return AgreementMailSubject::of($this->agreementId, $this->agreement()->title);
     }
 
     /**
@@ -67,26 +64,18 @@ final class AgreementReviewDueNotification extends Notification implements HasMa
         return ['mail', HasSiteNotification::CHANNEL];
     }
 
-    /**
-     * Asked when each channel delivers: about an agreement deleted while this waited, nothing is
-     * sent, nor kept for the daily summary, where nobody would take it away.
-     */
-    public function shouldSend(object $notifiable, string $channel): bool
-    {
-        return AgreementModel::query()->whereKey($this->agreementId)->exists();
-    }
-
     public function toMail(object $notifiable): MailMessage
     {
+        $agreement = $this->agreement();
         $name = is_string($notifiable->name ?? null) ? $notifiable->name : '';
 
         return (new MailMessage)
-            ->subject(__('contacts::contacts.agreement_review.mail.subject', ['agreement' => $this->title]))
+            ->subject(__('contacts::contacts.agreement_review.mail.subject', ['agreement' => $agreement->title]))
             ->greeting(__('contacts::contacts.agreement_review.mail.greeting', ['name' => EscapesMarkdown::escape($name)]))
             ->line(__('contacts::contacts.agreement_review.mail.body', [
-                'agreement' => EscapesMarkdown::escape($this->title),
-                'organization' => EscapesMarkdown::escape($this->organizationName),
-                'date' => $this->reviewDate,
+                'agreement' => EscapesMarkdown::escape($agreement->title),
+                'organization' => EscapesMarkdown::escape($agreement->organization->name),
+                'date' => $this->reviewDateOf($agreement),
             ]))
             ->line(__('contacts::contacts.agreement_review.mail.hint'))
             ->action(__('contacts::contacts.agreement_review.mail.action'), $this->url(absolute: true));
@@ -94,15 +83,14 @@ final class AgreementReviewDueNotification extends Notification implements HasMa
 
     public function toSiteNotification(object $notifiable): ?SiteNotificationDTO
     {
-        // Checked when delivered: it may have ended or been deleted while it waited
-        $agreement = AgreementModel::query()->find($this->agreementId);
+        $agreement = $this->openAgreement();
 
-        if (! $agreement instanceof AgreementModel || ! $agreement->status->isOpen()) {
+        if (! $agreement instanceof AgreementModel) {
             return null;
         }
 
         return new SiteNotificationDTO(
-            title: $this->text(),
+            title: $this->text($agreement),
             url: $this->url(absolute: false),
             icon: 'file-text',
         );
@@ -110,16 +98,34 @@ final class AgreementReviewDueNotification extends Notification implements HasMa
 
     public function mailDigestLine(object $notifiable): MailDigestLineDTO
     {
-        return new MailDigestLineDTO($this->text(), $this->url(absolute: true));
+        return new MailDigestLineDTO($this->text($this->agreement()), $this->url(absolute: true));
     }
 
-    private function text(): string
+    private function text(AgreementModel $agreement): string
     {
         return __('contacts::contacts.agreement_review.notice', [
-            'agreement' => $this->title,
-            'organization' => $this->organizationName,
-            'date' => $this->reviewDate,
+            'agreement' => $agreement->title,
+            'organization' => $agreement->organization->name,
+            'date' => $this->reviewDateOf($agreement),
         ]);
+    }
+
+    private function reviewDateOf(AgreementModel $agreement): string
+    {
+        return $agreement->review_on?->format('d/m/Y') ?? '';
+    }
+
+    private function openAgreement(): ?AgreementModel
+    {
+        $agreement = AgreementModel::query()->with('organization')->find($this->agreementId);
+
+        return $agreement instanceof AgreementModel && $agreement->status->isOpen() ? $agreement : null;
+    }
+
+    /** Failing when it is gone: tried again, shouldSend() stops it */
+    private function agreement(): AgreementModel
+    {
+        return AgreementModel::query()->with('organization')->findOrFail($this->agreementId);
     }
 
     private function url(bool $absolute): string

@@ -11,13 +11,18 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Contacts\Filament\Concerns\RefusesStaleDialogs;
 use Modules\Contacts\Filament\Support\AgreementTable;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
+use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 
 /**
  * The «Acuerdos» tab of an organization: what was agreed with it and when to look at it again.
  */
 class AgreementsRelationManager extends RelationManager
 {
+    use RefusesStaleDialogs;
+
     protected static string $relationship = 'agreements';
 
     /**
@@ -63,8 +68,14 @@ class AgreementsRelationManager extends RelationManager
             ->headerActions([
                 CreateAction::make()
                     ->label(__('contacts::contacts.relation_managers.agreements.create'))
-                    ->modalHeading(__('contacts::contacts.relation_managers.agreements.create')),
+                    ->modalHeading(__('contacts::contacts.relation_managers.agreements.create'))
+                    ->using(function (array $data): AgreementModel {
+                        $agreement = new AgreementModel([...$data, 'organization_id' => $this->getOwnerRecord()->getKey()]);
+                        app(ContactsWriter::class)->create($agreement);
+
+                        return $agreement;
+                    }),
             ])
-            ->recordActions(AgreementTable::recordActions());
+            ->recordActions(AgreementTable::recordActions($this->editAction()));
     }
 }

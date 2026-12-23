@@ -14,6 +14,8 @@ use Illuminate\Support\Carbon;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
 use Modules\Contacts\Domain\Enums\OrganizationType;
 use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
+use Modules\Contacts\Infrastructure\PersonalData\SharedAddresses;
 
 /**
  * An outside organization the association deals with. Deleting it deletes everything that hangs
@@ -39,6 +41,7 @@ final class OrganizationModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+    use TellsWhetherItChanged;
 
     protected $table = 'contacts_organizations';
 
@@ -67,10 +70,14 @@ final class OrganizationModel extends Model
         // it goes, so their notices go too
         self::deleting(static function (self $organization): void {
             $organization->setRelation('agreements', $organization->agreements()->get());
+
+            // Its people go the same way, and somebody elsewhere may be left with an address of theirs
+            $people = $organization->people()->orderBy('id')->get();
+            $people->each(static fn (PersonModel $person) => SharedAddresses::leave($person->email, $person->name, $person->email_is_shared, $people->modelKeys()));
         });
 
         self::deleted(static function (self $organization): void {
-            AgreementMailSubject::forget(...$organization->agreements->modelKeys());
+            AgreementMailSubject::forgetOnceDeleted(...$organization->agreements->modelKeys());
         });
     }
 
@@ -80,6 +87,11 @@ final class OrganizationModel extends Model
             'type' => OrganizationType::class,
             'status' => OrganizationStatus::class,
         ];
+    }
+
+    public static function formColumns(): array
+    {
+        return ['name', 'type', 'website', 'email', 'phone', 'address', 'notes'];
     }
 
     /**

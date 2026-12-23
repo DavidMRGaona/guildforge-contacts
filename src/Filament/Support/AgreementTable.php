@@ -240,12 +240,12 @@ final class AgreementTable
      *
      * @return array<int, ActionGroup>
      */
-    public static function recordActions(): array
+    public static function recordActions(?EditAction $edit = null): array
     {
         return [
             ActionGroup::make([
                 RowDetailsAction::make(),
-                EditAction::make(),
+                $edit ?? EditAction::make(),
                 ContactActions::deleteAgreement(),
             ]),
         ];

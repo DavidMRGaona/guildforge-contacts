@@ -9,7 +9,6 @@ use App\Application\Linking\DTOs\LinkableRecordDTO;
 use App\Application\Linking\Services\LinkableRecordLookupInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\DTOs\ResolvedRecordLinkDTO;
 use Modules\Contacts\Application\DTOs\ResolvedRecordLinksDTO;
 use Modules\Contacts\Application\Services\RecordLinkServiceInterface;
@@ -30,6 +29,7 @@ final readonly class RecordLinkService implements RecordLinkServiceInterface
     public function __construct(
         private LinkableRecordLookupInterface $lookup,
         private AuthorizationServiceInterface $authorization,
+        private ContactsWriter $writer,
     ) {}
 
     public function types(): array
@@ -82,7 +82,7 @@ final readonly class RecordLinkService implements RecordLinkServiceInterface
         try {
             // A savepoint of its own: a duplicate from a parallel request must not spoil an outer
             // transaction in PostgreSQL
-            DB::transaction(fn (): LinkModel => LinkModel::create($attributes + ['created_by' => $viewer->id]));
+            $this->writer->create(new LinkModel($attributes + ['created_by' => $viewer->id]));
         } catch (UniqueConstraintViolationException) {
             return RecordLinkOutcome::AlreadyLinked;
         }

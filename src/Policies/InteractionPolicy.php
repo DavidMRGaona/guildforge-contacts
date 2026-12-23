@@ -33,7 +33,8 @@ final class InteractionPolicy
 
     public function update(UserModel $user, InteractionModel $interaction): bool
     {
-        return $this->authorize($user, self::MANAGE);
+        // One emptied by an erasure stays empty: writing in it would bring back what was erased
+        return $interaction->body !== '' && $this->authorize($user, self::MANAGE);
     }
 
     public function delete(UserModel $user, InteractionModel $interaction): bool

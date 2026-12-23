@@ -28,13 +28,17 @@ Estos pasos son para quien puede **gestionar** contactos. Qué es cada cosa y c�
 > [!WARNING]
 > Si dudas, archiva. Un acuerdo terminado se marca como **Terminado**. No hace falta borrarlo.
 
-Borrar una persona de contacto la elimina del todo. Sus entradas del historial se quedan sin persona, pero el texto que escribiste en ellas puede seguir nombrándola.
+Al borrar a una persona de contacto se elimina su ficha, y sus entradas del historial se quedan sin persona elegida. Si marcas **Borrar también sus datos del historial y de los textos**, esas entradas se quedan además sin texto, y su nombre completo, su correo y su teléfono se quitan de los demás textos. No se puede deshacer.
+
+Si tiene ficha en varias organizaciones, bórrala en todas.
+
+Si el correo de una ficha es el general de la organización, o lo usan varias personas, marca en ella **Este correo lo usan varias personas**, también al crearla.
 
 ## Anotar en el historial
 
 1. Abre la organización y entra en la pestaña **Historial**.
 2. Pulsa **Añadir entrada**, elige el día y el tipo, y escribe **Qué se habló**.
-3. Si fue con alguien concreto o sobre un acuerdo, elige la **Persona** o el **Acuerdo**.
+3. Si fue con alguien concreto o sobre un acuerdo, elige la **Persona** o el **Acuerdo**. La persona elegida puede leer la entrada si pide una copia de sus datos, y si pide el borrado, la entrada se queda sin texto.
 
 ## Crear un acuerdo
 

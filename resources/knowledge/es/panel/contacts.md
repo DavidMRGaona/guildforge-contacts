@@ -23,7 +23,7 @@ La lista se puede filtrar por **Tipo** y por **Estado**.
 
 ### Archivada o borrada
 
-Una organización **archivada** deja de salir en la lista por defecto, pero conserva sus personas, su historial, sus acuerdos y sus vínculos, y se puede desarchivar. **Borrarla** elimina todo eso y no se puede deshacer. Una persona de contacto borrada se elimina del todo. Sus entradas del historial se quedan sin persona, pero el texto que se escribió en ellas puede seguir nombrándola.
+Una organización **archivada** deja de salir en la lista por defecto, pero conserva sus personas, su historial, sus acuerdos y sus vínculos, y se puede desarchivar. **Borrarla** elimina todo eso y no se puede deshacer. Al borrar a una persona de contacto se elimina su ficha, y puedes elegir si se quitan también sus datos del historial y de los demás textos.
 
 ## Historial
 
@@ -44,7 +44,7 @@ La **Revisión** es el día en que conviene volver a mirar el acuerdo. Cuando ll
 - Se avisa **una sola vez por fecha**, por la campana de la web y por correo (si la persona no ha desactivado la categoría **Revisión de acuerdos** en sus preferencias de correo, aunque también puede recibirlo en el resumen diario).
 - Se avisa solo si el acuerdo está **Activo** o **En pausa** y su organización no está archivada.
 - Lo recibe el **Responsable**, si sigue pudiendo gestionar contactos. Si no hay responsable, o ya no puede gestionarlos, lo reciben todas las personas que pueden.
-- La comprobación se hace cada mañana. Si el aviso no se puede encolar, o no hay nadie que pueda recibirlo, se vuelve a intentar a la mañana siguiente. En los demás casos se envía una sola vez por fecha. Si entretanto el acuerdo se termina, el aviso de la campana ya no se muestra. Si se borra, también desaparecen los avisos que ya habían llegado.
+- La comprobación se hace cada mañana. Si el aviso no se puede encolar, o no hay nadie que pueda recibirlo, se vuelve a intentar a la mañana siguiente. En los demás casos se envía una sola vez por fecha. Si entretanto el acuerdo se termina, ya no se envía. Si se borra, también desaparecen los avisos que ya habían llegado.
 
 Para dar un acuerdo por revisado, quien gestiona contactos pone una **nueva fecha de revisión**: se avisará de nuevo cuando llegue. Con la misma fecha no vuelve a avisar. En la lista de acuerdos, el filtro **Revisión pendiente** enseña los que ya han llegado a su fecha.
 
@@ -61,7 +61,48 @@ Las personas de contacto son terceras personas que no han pedido estar aquí. Gu
 - **Sí**: nombre, cargo, y el correo o teléfono **profesional** con el que contactan con la asociación.
 - **Mejor no**: teléfonos o direcciones particulares, datos de salud, ideas políticas o religiosas, opiniones personales sobre alguien, ni nada que no dirías delante de la propia persona.
 - **Notas e historial**: hechos y acuerdos, no juicios. Una frase como "prefiere que se le escriba por la mañana" sobra o basta, según el caso.
-- Borra o archiva lo que ya no haga falta. Si alguien te pide que quites sus datos, borra a la persona de contacto y revisa el texto del historial.
+- Borra o archiva lo que ya no haga falta.
+- La persona **puede leer** sus notas y las entradas del historial en las que está elegida, si pide una copia de sus datos.
+
+## Cuando alguien pide sus datos o que se borren
+
+El sitio busca a la persona **por su correo**. Si tiene cuenta, solo vale el correo que haya verificado.
+
+**En la copia** salen su ficha, con las notas, y las entradas del historial en las que está elegida como **Persona**. Los nombres completos, correos y teléfonos de otras personas de contacto se cambian por "[otra persona]".
+
+**Al borrar**:
+
+- Su ficha se elimina.
+- Las entradas del historial en las que está elegida se quedan con su día y su tipo, pero en vez del texto dicen "Texto retirado". Ya no se pueden editar, solo borrar.
+- Si el correo de la organización es el suyo, se quita. Su teléfono se quita también de los de la organización, y los demás números se quedan. Si el correo es el suyo y no hay nadie más en la organización, se quitan todos.
+- En las demás notas, entradas y acuerdos, su nombre completo, su correo y su teléfono se cambian por "[dato retirado]". El resto del texto se queda.
+- Si tenías abierta una ficha que ha cambiado por eso, no se guarda y se te avisa. Recarga la página.
+
+### Correos que usan varias personas
+
+Con el correo general de una tienda no se puede saber quién escribe. Por eso, si varias personas con nombres distintos tienen el mismo correo, o si una ficha tiene marcada la casilla **Este correo lo usan varias personas**, no se entrega ni se borra nada. A quien lo pide se le dice que escriba a la asociación.
+
+La casilla se marca sola en las fichas que quedan cuando se borra a una de esas personas o se le cambia el correo. Si creas una ficha con el correo general de la organización, márcala tú, aunque sea la única con ese correo. Al cambiar el correo de una ficha, la casilla se queda como estaba: desmárcala si el nuevo es solo de esa persona.
+
+### Hacerlo a mano
+
+Es lo que toca con un correo compartido o con una ficha sin correo:
+
+1. Comprueba con la persona quién es.
+2. Si el correo de la organización es el general y también está en su ficha, marca antes en ella **Este correo lo usan varias personas**. Si no, se quita de la organización, y sus teléfonos también si no hay nadie más en ella.
+3. Antes de borrar nada, mira en la pestaña **Historial** las entradas en las que está elegida, por si hay algo que quieras conservar sin sus datos. Después ya no se sabrá cuáles eran.
+4. En **Personas de contacto**, elige **Borrar** en su ficha y marca **Borrar también sus datos del historial y de los textos**. Sin esa opción solo se borra la ficha. Un correo que también use otra persona no se quita de los textos.
+5. Si tiene ficha en varias organizaciones, repítelo en todas. Hasta que borras la última, los datos que se repiten en sus fichas se quedan en los demás textos.
+6. Revisa lo que el sitio no toca.
+
+> [!IMPORTANT]
+> El sitio no toca nunca:
+>
+> - **Nombres sueltos**: "Marta" puede ser otra persona. Tampoco un nombre completo o un teléfono que también tenga otra ficha.
+> - **El nombre, la web y la dirección de la organización**: si es alguien que trabaja por su cuenta, borra la organización o cámbiale el nombre.
+> - **Documentos enlazados** en un acuerdo.
+
+Cuidado con las fichas de nombre genérico, como "Atención al cliente": al borrarlas, esas palabras se quitan también de los demás textos. Es mejor poner el nombre de la persona, o dejar el teléfono y el correo en la organización y no crear la ficha.
 
 ## Si algo no sale bien
 

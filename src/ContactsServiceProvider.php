@@ -6,6 +6,7 @@ namespace Modules\Contacts;
 
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
+use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Modules\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
@@ -17,6 +18,8 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\LinkModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
+use Modules\Contacts\Infrastructure\PersonalData\TeamPersonalDataSource;
 use Modules\Contacts\Infrastructure\Services\OrganizationArchiveService;
 use Modules\Contacts\Infrastructure\Services\RecordLinkService;
 use Modules\Contacts\Policies\AgreementPolicy;
@@ -111,6 +114,19 @@ final class ContactsServiceProvider extends ModuleServiceProvider
                 digestible: true,
                 site: true,
             ),
+        ];
+    }
+
+    /**
+     * What the contacts keep about people: those of outside organizations and those who write here.
+     *
+     * @return list<class-string<PersonalDataSourceInterface>>
+     */
+    public function registerPersonalDataSources(): array
+    {
+        return [
+            PeoplePersonalDataSource::class,
+            TeamPersonalDataSource::class,
         ];
     }
 
