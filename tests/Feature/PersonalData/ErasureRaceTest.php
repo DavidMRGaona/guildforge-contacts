@@ -7,6 +7,7 @@ namespace Modules\Contacts\Tests\Feature\PersonalData;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use Closure;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -93,6 +94,26 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->second()->commit();
         $this->assertRefused($save);
         $this->assertSame('', DB::table('contacts_interactions')->where('id', $this->entry)->value('body'));
+    }
+
+    public function test_a_card_changed_while_it_was_being_looked_for_is_looked_for_again(): void
+    {
+        $changed = false;
+        DB::connection()->listen(function (QueryExecuted $query) use (&$changed): void {
+            if ($changed || ! str_contains($query->sql, 'for no key update')) {
+                return;
+            }
+
+            // Between the first look and holding the card
+            $changed = true;
+            $this->second()->table('contacts_people')->where('id', $this->marta)->update(['phone' => '612345678']);
+            $this->second()->table('contacts_agreements')->insert(['id' => (string) Str::uuid(), 'organization_id' => $this->shop, 'title' => 'Descuento', 'kind' => 'discount', 'conditions' => 'Llamar al 612 345 678']);
+        });
+
+        $this->eraseMarta();
+
+        $this->assertTrue($changed);
+        $this->assertSame('Llamar al [dato retirado]', DB::table('contacts_agreements')->where('organization_id', $this->shop)->value('conditions'));
     }
 
     public function test_no_entry_is_added_with_somebody_who_is_going(): void

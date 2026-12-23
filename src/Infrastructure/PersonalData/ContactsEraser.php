@@ -18,7 +18,7 @@ use SensitiveParameter;
  * Takes a person out of the contacts (contacts#29). Every text of the module is read, since anybody may
  * be named anywhere: there are some hundreds, written by hand.
  *
- * In the caller's transaction. Rows are looked for first, then held and looked at again: always
+ * In the caller's transaction. Rows are looked for first, then held and looked for again: always
  * organizations, people, agreements and history, each by id, as deleting an organization does.
  */
 final readonly class ContactsEraser
@@ -34,47 +34,65 @@ final readonly class ContactsEraser
      */
     public function erase(#[SensitiveParameter] string $email): Collection|bool
     {
-        $contacts = ContactsOfSubject::withAddress($email);
+        $held = [];
 
-        if ($contacts->isShared()) {
-            return $contacts->people;
+        // Looked for again once held: a card may have changed meanwhile, and with it what to look for
+        while (true) {
+            $contacts = ContactsOfSubject::withAddress($email);
+
+            if ($contacts->isShared()) {
+                return $contacts->people;
+            }
+
+            $found = $this->changesFor($contacts);
+            $wanted = $this->rowsToHold($contacts, $found);
+
+            if (array_diff(array_merge(...array_values($wanted)), $held) === []) {
+                break;
+            }
+
+            $this->hold(OrganizationModel::query(), $wanted['organizations']);
+            // As whoever deletes them does, so nobody writes an entry with somebody who is going
+            $this->hold(PersonModel::query(), $wanted['people'], 'for update');
+            $this->hold(AgreementModel::query(), $wanted['agreements']);
+            $this->hold(InteractionModel::query(), $wanted['interactions']);
+
+            $held = array_merge($held, ...array_values($wanted));
         }
 
-        $found = $this->changesFor($contacts);
-        $peopleIds = [...$contacts->people->modelKeys(), ...array_keys($found->people)];
-
-        $organizations = $this->hold(OrganizationModel::query(), [
-            ...array_keys($found->organizations),
-            ...$contacts->people->map(static fn (PersonModel $person): string => $person->organization_id)->all(),
-        ]);
-        // Held as whoever deletes them does, so nobody writes an entry with somebody who is going
-        $people = $this->hold(PersonModel::query(), $peopleIds, 'for update');
-
-        // Somebody may have changed a card meanwhile
-        $contacts = ContactsOfSubject::withAddress($email);
-
-        if ($contacts->isShared()) {
-            return $contacts->people;
-        }
-
-        $changed = $this->write($organizations, $contacts->changesOfOrganization(...)) !== [];
-        $changed = $this->write($people, $contacts->changesOfPerson(...)) !== [] || $changed;
-        $agreements = $this->write($this->hold(AgreementModel::query(), array_keys($found->agreements)), $contacts->changesOfAgreement(...));
-        $entries = $this->write(
-            $this->hold(InteractionModel::query(), [
-                ...array_keys($found->interactions),
-                ...InteractionModel::query()->whereIn('person_id', $contacts->people->modelKeys())->pluck('id')->all(),
-            ]),
-            $contacts->changesOfInteraction(...),
-        );
+        $this->write(OrganizationModel::query(), $found->organizations);
+        $this->write(PersonModel::query(), $found->people);
+        $this->write(AgreementModel::query(), $found->agreements);
+        $this->write(InteractionModel::query(), $found->interactions);
 
         // What the managers were told of an agreement said its title
-        AgreementModel::forgetNotices(array_keys(array_filter($agreements, static fn (array $changes): bool => array_key_exists('title', $changes))));
+        AgreementModel::forgetNotices(array_keys(array_filter($found->agreements, static fn (array $changes): bool => array_key_exists('title', $changes))));
 
         // Their entries lose the link with them
         PersonModel::query()->whereKey($contacts->people->modelKeys())->delete();
 
-        return $changed || $agreements !== [] || $entries !== [];
+        return $found->organizations !== [] || $found->people !== [] || $found->agreements !== [] || $found->interactions !== [];
+    }
+
+    /**
+     * @return array{organizations: list<string>, people: list<string>, agreements: list<string>, interactions: list<string>}
+     */
+    private function rowsToHold(ContactsOfSubject $contacts, ContactsChanges $found): array
+    {
+        $organizations = array_keys($found->organizations);
+        $people = array_keys($found->people);
+
+        foreach ($contacts->people as $person) {
+            $organizations[] = $person->organization_id;
+            $people[] = $person->id;
+        }
+
+        return [
+            'organizations' => array_values(array_unique($organizations)),
+            'people' => array_values(array_unique($people)),
+            'agreements' => array_keys($found->agreements),
+            'interactions' => array_keys($found->interactions),
+        ];
     }
 
     public function changesFor(ContactsOfSubject $contacts): ContactsChanges
@@ -113,34 +131,23 @@ final readonly class ContactsEraser
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $rows
-     * @param  array<int, mixed>  $ids
-     * @return Collection<int, TModel>
+     * @param  list<string>  $ids
      */
-    private function hold(Builder $rows, array $ids, string $lock = self::HOLD): Collection
+    private function hold(Builder $rows, array $ids, string $lock = self::HOLD): void
     {
-        return $rows->whereKey(array_values(array_unique($ids)))->orderBy('id')->lock($lock)->get();
+        $rows->whereKey($ids)->orderBy('id')->lock($lock)->get(['id']);
     }
 
     /**
      * @template TModel of Model
      *
-     * @param  Collection<int, TModel>  $rows
-     * @param  Closure(TModel): array<string, string|null>  $changesOf
-     * @return array<string, array<string, string|null>> what was written
+     * @param  Builder<TModel>  $rows
+     * @param  array<string, array<string, string|null>>  $changes  by id
      */
-    private function write(Collection $rows, Closure $changesOf): array
+    private function write(Builder $rows, array $changes): void
     {
-        $written = [];
-
-        foreach ($rows as $row) {
-            $changes = $changesOf($row);
-
-            if ($changes !== []) {
-                $row->forceFill($changes)->saveQuietly();
-                $written[(string) $row->getKey()] = $changes;
-            }
+        foreach ($changes as $id => $columns) {
+            (clone $rows)->whereKey($id)->update($columns);
         }
-
-        return $written;
     }
 }

@@ -22,6 +22,7 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
 use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceTestCase;
 use Tests\Support\SiteNotifications\AssertsNamedPeople;
@@ -263,6 +264,31 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
 
         $shop->refresh();
         $this->assertSame(['info@example.test', null], [$shop->email, $shop->phone]);
+    }
+
+    #[DataProvider('severalTelephones')]
+    public function test_every_telephone_of_a_card_is_looked_for(string $phones): void
+    {
+        $shop = $this->organization(['phone' => '612345678', 'notes' => 'Al 612 34 56 78, al 0034 600111222 o al 699999999']);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => $phones]);
+
+        $this->erase();
+
+        $shop->refresh();
+        $this->assertNull($shop->phone);
+        $this->assertSame('Al [dato retirado], al [dato retirado] o al 699999999', $shop->notes);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function severalTelephones(): iterable
+    {
+        yield 'a slash' => ['612345678 / 600111222'];
+        yield 'a space' => ['612345678 600111222'];
+        yield 'a dash' => ['612345678 - 600111222'];
+        yield 'prefixes' => ['+34 612 345 678 +34 600 111 222'];
+        yield 'old prefixes' => ['0034 612345678 0034 600111222'];
+        yield 'in pairs' => ['612 34 56 78 600 11 12 22'];
+        yield 'nothing' => ['612345678600111222'];
     }
 
     public function test_a_name_or_telephone_somebody_else_has_too_stays(): void

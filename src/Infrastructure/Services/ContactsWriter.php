@@ -38,12 +38,13 @@ final readonly class ContactsWriter
     /**
      * @param  array<string, mixed>  $data
      * @param  string  $read  fingerprint() of the record when its form was opened
+     * @return string that of what was saved, read before anybody else can change it
      *
      * @throws ChangedMeanwhileException
      */
-    public function update(AgreementModel|InteractionModel|OrganizationModel|PersonModel $record, array $data, string $read): void
+    public function update(AgreementModel|InteractionModel|OrganizationModel|PersonModel $record, array $data, string $read): string
     {
-        DB::transaction(function () use ($record, $data, $read): void {
+        return DB::transaction(function () use ($record, $data, $read): string {
             $record->fill($data);
             $this->leaveOutErased($record);
 
@@ -54,6 +55,9 @@ final readonly class ContactsWriter
             }
 
             $record->save();
+
+            // As the database gives it: a day comes back written otherwise
+            return $record->newQuery()->whereKey($record->getKey())->firstOrFail()->fingerprint();
         });
     }
 

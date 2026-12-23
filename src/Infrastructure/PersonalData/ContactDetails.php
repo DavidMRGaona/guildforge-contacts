@@ -22,6 +22,9 @@ final readonly class ContactDetails
     /** Without the country's prefix, which people write or leave out */
     private const int NATIONAL_PHONE_DIGITS = 9;
 
+    /** With the longest way of writing the prefix, «0034» */
+    private const int MAX_PHONE_DIGITS = 13;
+
     private const string PHONE_SPACING = '[ \t\x{A0}.\-()]{0,3}';
 
     /** @var list<string> */
@@ -133,8 +136,8 @@ final readonly class ContactDetails
     }
 
     /**
-     * The numbers of a telephone field, which may hold more than one («612 345 678 / 910 000 000»),
-     * each with its last digits only.
+     * The numbers of a telephone field, which may hold more than one, whatever separates them
+     * («612 345 678 / 910 000 000», «612345678 910000000»), each with its last digits only.
      *
      * @return list<string>
      */
@@ -142,15 +145,55 @@ final readonly class ContactDetails
     {
         $keys = [];
 
-        foreach (preg_split('/[^\d \t\x{A0}.\-()+]+/u', (string) $phone) ?: [] as $number) {
-            $digits = (string) preg_replace('/\D+/', '', $number);
+        // A «+» starts another number
+        foreach (preg_split('/[^\d \t\x{A0}.\-()+]+|(?=\+)/u', (string) $phone) ?: [] as $number) {
+            preg_match_all('/\d+/', $number, $groups);
+            $digits = implode('', $groups[0]);
 
-            if (strlen($digits) >= self::MIN_PHONE_DIGITS) {
-                $keys[] = substr($digits, -self::NATIONAL_PHONE_DIGITS);
+            if (strlen($digits) < self::MIN_PHONE_DIGITS) {
+                continue;
+            }
+
+            $keys[] = substr($digits, -self::NATIONAL_PHONE_DIGITS);
+
+            if (strlen($digits) > self::MAX_PHONE_DIGITS) {
+                $keys = [...$keys, ...self::numbersIn($groups[0])];
             }
         }
 
-        return $keys;
+        return array_values(array_unique($keys));
+    }
+
+    /**
+     * Several numbers with nothing but spaces between them: which digits make one cannot be told, so
+     * every run of groups as long as a number counts.
+     *
+     * @param  list<string>  $groups
+     * @return list<string>
+     */
+    private static function numbersIn(array $groups): array
+    {
+        $numbers = [];
+
+        foreach (array_keys($groups) as $start) {
+            $run = '';
+
+            foreach (array_slice($groups, $start) as $group) {
+                $run .= $group;
+
+                if (strlen($run) >= self::NATIONAL_PHONE_DIGITS) {
+                    // Written with nothing in between at all, one after the other
+                    $numbers = [...$numbers, ...array_filter(
+                        str_split($run, self::NATIONAL_PHONE_DIGITS),
+                        static fn (string $number): bool => strlen($number) === self::NATIONAL_PHONE_DIGITS,
+                    )];
+
+                    break;
+                }
+            }
+        }
+
+        return $numbers;
     }
 
     /** A pattern for a word, already without accents, whatever accents it is written with */

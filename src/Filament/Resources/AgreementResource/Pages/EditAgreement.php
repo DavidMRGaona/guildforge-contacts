@@ -53,8 +53,6 @@ class EditAgreement extends EditRecord
     {
         if ($record instanceof AgreementModel) {
             $this->saveUnchanged($record, $data);
-            // The page stays open. Read again: a day comes back from the database written otherwise
-            $this->rememberWhatIsRead($record->refresh());
         }
 
         return $record;

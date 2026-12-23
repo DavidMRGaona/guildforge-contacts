@@ -45,8 +45,6 @@ class EditOrganization extends EditRecord
     {
         if ($record instanceof OrganizationModel) {
             $this->saveUnchanged($record, $data);
-            // The page stays open. Read again: a day comes back from the database written otherwise
-            $this->rememberWhatIsRead($record->refresh());
         }
 
         return $record;

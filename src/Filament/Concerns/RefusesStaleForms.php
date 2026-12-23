@@ -40,7 +40,10 @@ trait RefusesStaleForms
      */
     protected function saveUnchanged(AgreementModel|InteractionModel|OrganizationModel|PersonModel $record, array $data): void
     {
-        $this->orSayItChanged(fn () => app(ContactsWriter::class)->update($record, $data, $this->read));
+        $this->orSayItChanged(function () use ($record, $data): void {
+            // A page stays open after saving
+            $this->read = app(ContactsWriter::class)->update($record, $data, $this->read);
+        });
     }
 
     /**

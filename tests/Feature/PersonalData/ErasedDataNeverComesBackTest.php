@@ -97,6 +97,10 @@ final class ErasedDataNeverComesBackTest extends ModuleTestCase
         $page->fillForm(['name' => 'Otra'])->call('save')->assertHasNoFormErrors();
 
         $this->assertSame('Otra', $this->shop->refresh()->name);
+
+        OrganizationModel::query()->whereKey($this->shop->id)->update(['notes' => 'Cambiadas']);
+        $page->fillForm(['name' => 'Y otra'])->call('save')->assertNotified(__('contacts::contacts.changed.title'));
+        $this->assertSame('Cambiadas', $this->shop->refresh()->notes);
     }
 
     public function test_the_page_of_an_agreement_saves_twice(): void
