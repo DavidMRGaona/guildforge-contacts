@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Filament\Concerns;
 
+use Livewire\Attributes\On;
 use Modules\Contacts\Filament\Support\ArchivedPeopleTexts;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 
@@ -16,4 +17,8 @@ trait TellsWhenArchivedPeopleGo
 
         return $record instanceof OrganizationModel ? app(ArchivedPeopleTexts::class)->onPage($record) : null;
     }
+
+    /** The tabs are components of their own: drawing the page again is enough */
+    #[On(ArchivedPeopleTexts::CHANGED)]
+    public function tellWhenArchivedPeopleGoAgain(): void {}
 }

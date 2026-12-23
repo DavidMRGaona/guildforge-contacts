@@ -11,6 +11,8 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
+use Modules\Contacts\Filament\RelationManagers\InteractionsRelationManager;
+use Modules\Contacts\Filament\RelationManagers\PeopleRelationManager;
 use Modules\Contacts\Filament\Resources\OrganizationResource;
 use Modules\Contacts\Filament\Resources\OrganizationResource\Pages\EditOrganization;
 use Modules\Contacts\Filament\Resources\OrganizationResource\Pages\ListOrganizations;
@@ -77,6 +79,27 @@ final class ArchivedPeopleNoticeTest extends ModuleTestCase
             Livewire::test($page, ['record' => $this->shop->getRouteKey()])
                 ->assertSee('Los datos de sus personas de contacto se borrarán a partir del 04/03/2030.');
         }
+    }
+
+    public function test_the_page_says_the_new_day_once_somebody_or_a_note_is_added(): void
+    {
+        app(OrganizationArchiveServiceInterface::class)->archive($this->shop);
+        $this->travelTo(CarbonImmutable::parse('2028-01-01 12:00', 'Europe/Madrid'));
+        $page = Livewire::test(EditOrganization::class, ['record' => $this->shop->getRouteKey()])->assertSee('a partir del 04/03/2030');
+        $tab = ['ownerRecord' => $this->shop, 'pageClass' => EditOrganization::class];
+
+        Livewire::test(PeopleRelationManager::class, $tab)
+            ->callAction(TestAction::make('create')->table(), ['name' => 'Luis Gómez'])
+            ->assertHasNoActionErrors()
+            ->assertDispatched('contacts-archived-people-changed');
+        $page->dispatch('contacts-archived-people-changed')->assertSee('a partir del 02/01/2031');
+
+        $this->travelTo(CarbonImmutable::parse('2028-02-01 12:00', 'Europe/Madrid'));
+        Livewire::test(InteractionsRelationManager::class, $tab)
+            ->callAction(TestAction::make('create')->table(), ['occurred_on' => '2028-02-01', 'kind' => 'call', 'body' => 'Siguen cerrados'])
+            ->assertHasNoActionErrors()
+            ->assertDispatched('contacts-archived-people-changed');
+        $page->dispatch('contacts-archived-people-changed')->assertSee('a partir del 02/02/2031');
     }
 
     public function test_the_page_says_when_it_is_the_next_night(): void

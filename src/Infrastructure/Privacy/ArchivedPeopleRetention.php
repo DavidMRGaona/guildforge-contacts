@@ -14,11 +14,12 @@ use DateTimeInterface;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
 
 /**
  * Until when the people of an archived organization are kept (contacts#37): the period of the site's
- * «Privacidad» page since it was archived or since the last note in its history, whichever is later. The
- * only answer to that question: what the panel says and what the nightly run goes by.
+ * «Privacidad» page since it was archived, since the last note in its history or since the last person was
+ * added, whichever is later. The only answer to that question: what the panel says and what the nightly run goes by.
  *
  * The policy is read on every call. When it cannot be read the exception goes up, so nothing is erased.
  */
@@ -72,6 +73,8 @@ final readonly class ArchivedPeopleRetention
         // An old conversation may be written down today, and one of tomorrow too
         $written = $organization->interactions()->whereNotNull('created_at')->orderByDesc('created_at')->first(['created_at']);
         $held = $organization->interactions()->orderByDesc('occurred_on')->first(['occurred_on']);
+        // Nobody added today goes tonight because the organization was archived years ago
+        $added = $organization->people()->whereNotNull('created_at')->orderByDesc('created_at')->first(['created_at']);
 
         if ($written instanceof InteractionModel && $written->created_at !== null) {
             $days[] = $this->dayOf($written->created_at);
@@ -80,6 +83,10 @@ final readonly class ArchivedPeopleRetention
         if ($held instanceof InteractionModel) {
             // A calendar day, never converted
             $days[] = $held->occurred_on->format('Y-m-d');
+        }
+
+        if ($added instanceof PersonModel && $added->created_at !== null) {
+            $days[] = $this->dayOf($added->created_at);
         }
 
         return $this->timezone->toDisplay($this->timezone->displayDayRange(max($days))[0]);

@@ -29,9 +29,9 @@ final readonly class ContactsWriter
     public function __construct(private ContactsEraser $eraser) {}
 
     /**
-     * @throws ChangedMeanwhileException when the person of a new entry is gone
+     * @throws ChangedMeanwhileException when the person or the organization of a new record is gone
      */
-    public function create(AgreementModel|InteractionModel|LinkModel $record): void
+    public function create(AgreementModel|InteractionModel|LinkModel|PersonModel $record): void
     {
         DB::transaction(function () use ($record): void {
             $this->leaveOutErased($record);
@@ -105,8 +105,8 @@ final readonly class ContactsWriter
             }
         }
 
-        // A note puts off the erasure of an archived organization's people, which waits for it or is waited for
-        if ($record instanceof InteractionModel && $record->isDirty('occurred_on')
+        // They put off the erasure of an archived organization's people, which waits for them or is waited for
+        if ((($record instanceof InteractionModel && $record->isDirty('occurred_on')) || ($record instanceof PersonModel && ! $record->exists))
             && OrganizationModel::query()->whereKey($record->organization_id)->sharedLock()->first(['id']) === null) {
             throw ChangedMeanwhileException::since($record->organization_id);
         }

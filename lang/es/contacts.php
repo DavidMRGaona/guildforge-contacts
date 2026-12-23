@@ -145,7 +145,7 @@ return [
         'from' => 'Los datos de sus personas de contacto se borrarán a partir del :date.',
         'next_night' => 'Los datos de sus personas de contacto se borrarán la próxima noche.',
         'some_day' => 'Los datos de sus personas de contacto se borrarán cuando pase el plazo elegido en "Privacidad", que ahora no se puede leer.',
-        'how_to_avoid' => 'También se quitan del historial y de los demás textos, y no se pueden recuperar. Cada anotación nueva vuelve a empezar la cuenta, y desarchivarla la para.',
+        'how_to_avoid' => 'También se quitan del historial y de los demás textos, y no se pueden recuperar. Cada anotación o persona nueva vuelve a empezar la cuenta, y desarchivarla la para.',
     ],
 
     'delete' => [

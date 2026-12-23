@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Modules\Contacts\Domain\Enums\InteractionKind;
 use Modules\Contacts\Filament\Concerns\RefusesStaleDialogs;
+use Modules\Contacts\Filament\Support\ArchivedPeopleTexts;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Services\ContactsWriter;
@@ -167,16 +168,18 @@ class InteractionsRelationManager extends RelationManager
                         $this->orSayItChanged(fn () => app(ContactsWriter::class)->create($entry));
 
                         return $entry;
-                    }),
+                    })
+                    ->after(fn () => $this->dispatch(ArchivedPeopleTexts::CHANGED)),
             ])
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
-                    $this->editAction(),
+                    $this->editAction()->after(fn () => $this->dispatch(ArchivedPeopleTexts::CHANGED)),
                     DeleteAction::make()
                         ->requiresConfirmation()
                         ->modalHeading(__('contacts::contacts.relation_managers.interactions.delete_heading'))
-                        ->modalDescription(__('contacts::contacts.relation_managers.interactions.delete_description')),
+                        ->modalDescription(__('contacts::contacts.relation_managers.interactions.delete_description'))
+                        ->after(fn () => $this->dispatch(ArchivedPeopleTexts::CHANGED)),
                 ]),
             ]);
     }

@@ -231,6 +231,18 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
     }
 
+    public function test_the_erasure_of_an_archived_organization_waits_for_whoever_is_adding_somebody(): void
+    {
+        $this->archiveLongAgo();
+        $this->onSecond(fn () => app(ContactsWriter::class)->create(new PersonModel(['organization_id' => $this->shop, 'name' => 'Luis Gómez'])));
+
+        $this->assertWaits($this->eraseArchivedMarta(...));
+
+        $this->second()->commit();
+        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
+    }
+
     public function test_the_erasure_of_an_archived_organization_waits_for_whoever_uses_it_again(): void
     {
         $this->archiveLongAgo();

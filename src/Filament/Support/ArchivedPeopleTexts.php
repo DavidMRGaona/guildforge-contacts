@@ -17,6 +17,9 @@ use Modules\Contacts\Infrastructure\Privacy\ArchivedPeopleRetention;
  */
 final readonly class ArchivedPeopleTexts
 {
+    /** Livewire event of the tabs, so the page around them says the new day */
+    public const string CHANGED = 'contacts-archived-people-changed';
+
     private const string TEXTS = 'contacts::contacts.archived_people.';
 
     public function __construct(

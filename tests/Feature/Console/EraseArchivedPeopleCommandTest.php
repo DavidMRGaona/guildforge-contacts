@@ -112,6 +112,33 @@ final class EraseArchivedPeopleCommandTest extends ModuleTestCase
         $this->assertDatabaseCount('contacts_people', 0);
     }
 
+    /** What somebody has just written never goes the next night */
+    public function test_somebody_added_starts_the_count_again_for_all(): void
+    {
+        $this->archiveOn('2027-03-03 12:00');
+        $this->travelToDisplay('2029-03-10 12:00');
+        $this->shop->people()->create(['name' => 'Luis Gómez']);
+
+        $this->travelToDisplay('2031-03-10 23:59');
+        $this->eraseArchived()->assertSuccessful()->run();
+        $this->assertDatabaseCount('contacts_people', 2);
+
+        $this->travelToDisplay('2031-03-11 00:01');
+        $this->eraseArchived()->assertSuccessful()->run();
+        $this->assertDatabaseCount('contacts_people', 0);
+    }
+
+    public function test_changing_somebody_s_card_does_not_start_it_again(): void
+    {
+        $this->archiveOn('2027-03-03 12:00');
+        $this->travelToDisplay('2029-03-01 12:00');
+        $this->marta->update(['role' => 'Encargada']);
+
+        $this->travelToDisplay('2029-03-04 03:30');
+        $this->eraseArchived()->assertSuccessful()->run();
+        $this->assertDatabaseCount('contacts_people', 0);
+    }
+
     public function test_an_organization_in_use_again_stops_it_and_archiving_it_again_starts_over(): void
     {
         $archive = app(OrganizationArchiveServiceInterface::class);

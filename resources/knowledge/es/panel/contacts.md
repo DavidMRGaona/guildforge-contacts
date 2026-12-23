@@ -27,12 +27,11 @@ Una organización **archivada** deja de salir en la lista por defecto, pero cons
 
 ### Las personas de una organización archivada
 
-Sus datos se borran solos cuando pasa el plazo que la administración elige en **Privacidad** (2 años si nadie lo ha cambiado). El plazo cuenta desde lo último que haya pasado: el día en que se archivó o la última anotación del historial. La página de la organización dice a partir de qué día se borrarán.
+Sus datos se borran solos cuando pasa el plazo que la administración elige en **Privacidad** (2 años si nadie lo ha cambiado). El plazo cuenta desde lo último que haya pasado: el día en que se archivó, la última anotación del historial o la última persona añadida. La página de la organización dice a partir de qué día se borrarán.
 
 - **Se borra** lo mismo que cuando lo pide la persona: su ficha, el texto de las entradas del historial en las que está elegida, y su nombre completo, su correo y su teléfono de los demás textos. No se puede deshacer.
 - **Se queda** la organización, con sus acuerdos y sus vínculos.
-- **Para que no pase**, desarchívala: deja de contar. Si la vuelves a archivar, empieza de cero. Una anotación nueva también vuelve a empezar la cuenta.
-- **Añadir una persona no la reinicia**: si la organización lleva archivada más tiempo que el plazo, esa ficha se borra la noche siguiente. Desarchívala antes.
+- **Para que no pase**, desarchívala: deja de contar. Si la vuelves a archivar, empieza de cero. Una anotación o una persona nueva también vuelven a empezar la cuenta, para todas las de la organización. Cambiar una ficha que ya estaba no.
 - Las que ya estaban archivadas antes de que existiera este borrado cuentan desde la primera noche con él, no desde antes.
 
 Si la persona también tiene ficha en una organización sin archivar, esa ficha no se toca.

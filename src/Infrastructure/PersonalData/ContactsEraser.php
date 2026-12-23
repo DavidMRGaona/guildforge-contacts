@@ -48,7 +48,8 @@ final readonly class ContactsEraser
 
     /**
      * The same for a card of an archived organization, only if its time is still over once its rows are
-     * held: nobody has used the organization again, written a note nor lengthened the period (contacts#37).
+     * held: nobody has used the organization again, written a note, added a person nor lengthened the period
+     * (contacts#37).
      *
      * @return bool whether the card went
      *
