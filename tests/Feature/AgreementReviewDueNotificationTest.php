@@ -170,9 +170,11 @@ final class AgreementReviewDueNotificationTest extends ModuleTestCase
         try {
             $this->eraseMarta();
             $this->fail('It looked done.');
-        } catch (RuntimeException) {
-            $this->assertSame('Taller de Marta García', $named->refresh()->title);
+        } catch (RuntimeException $exception) {
+            $this->assertSame('down', $exception->getMessage());
         }
+
+        $this->assertSame('Taller de Marta García', $named->refresh()->title);
     }
 
     private function eraseMarta(): void
