@@ -182,11 +182,16 @@ final readonly class ContactDetails
                 $run .= $group;
 
                 if (strlen($run) >= self::NATIONAL_PHONE_DIGITS) {
-                    // Written with nothing in between at all, one after the other
-                    $numbers = [...$numbers, ...array_filter(
-                        str_split($run, self::NATIONAL_PHONE_DIGITS),
-                        static fn (string $number): bool => strlen($number) === self::NATIONAL_PHONE_DIGITS,
-                    )];
+                    $numbers[] = substr($run, -self::NATIONAL_PHONE_DIGITS);
+
+                    // Written with nothing in between at all, one after the other, with a prefix or without
+                    foreach ([$run, (string) preg_replace('/^(?:00)?34/', '', $run)] as $digits) {
+                        foreach (str_split($digits, self::NATIONAL_PHONE_DIGITS) as $number) {
+                            if (strlen($number) === self::NATIONAL_PHONE_DIGITS) {
+                                $numbers[] = $number;
+                            }
+                        }
+                    }
 
                     break;
                 }

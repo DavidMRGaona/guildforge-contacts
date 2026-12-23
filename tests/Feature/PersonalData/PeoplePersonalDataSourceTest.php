@@ -289,6 +289,10 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         yield 'old prefixes' => ['0034 612345678 0034 600111222'];
         yield 'in pairs' => ['612 34 56 78 600 11 12 22'];
         yield 'nothing' => ['612345678600111222'];
+        yield 'a prefix in the first' => ['+34612345678 600111222'];
+        yield 'an old prefix in the first' => ['0034612345678 600111222'];
+        yield 'old prefixes with no space' => ['0034612345678 0034600111222'];
+        yield 'a prefix and nothing' => ['0034612345678600111222'];
     }
 
     public function test_a_name_or_telephone_somebody_else_has_too_stays(): void
