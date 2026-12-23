@@ -9,7 +9,9 @@ use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationItemDTO;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Domain\Enums\AgreementKind;
 use Modules\Contacts\Domain\Enums\OrganizationType;
 use Modules\Contacts\Filament\Resources\AgreementResource;
@@ -93,13 +95,36 @@ final class AgreementReviewDueNotificationTest extends ModuleTestCase
         $kept = $this->agreement('Local', 'Ateneo');
         $admin->notify(AgreementReviewDueNotification::forAgreement($deleted));
         $admin->notify(AgreementReviewDueNotification::forAgreement($kept));
-        $this->assertCount(2, $this->bellOf($admin));
+        $this->assertBellIsAbout($admin, 'Descuento', 'Local');
 
         $withItsOrganization ? $deleted->organization->delete() : $deleted->delete();
 
-        $titles = $this->bellOf($admin);
-        $this->assertCount(1, $titles);
-        $this->assertStringContainsString('Local', $titles[0]);
+        $this->assertBellIsAbout($admin, 'Local');
+    }
+
+    public function test_nothing_goes_out_about_an_agreement_deleted_while_it_waited(): void
+    {
+        $admin = UserModel::factory()->admin()->create();
+        $agreement = $this->agreement();
+        $waiting = AgreementReviewDueNotification::forAgreement($agreement);
+        $this->assertTrue($waiting->shouldSend($admin, 'mail'));
+
+        $agreement->delete();
+        $sent = [];
+        Event::listen(static function (NotificationSent $event) use (&$sent): void {
+            $sent[] = $event->channel;
+        });
+        $admin->notify($waiting);
+
+        $this->assertSame([], $sent);
+        $this->assertBellIsAbout($admin);
+    }
+
+    public function test_an_organization_without_agreements_is_deleted_as_before(): void
+    {
+        $organization = OrganizationModel::create(['name' => 'Tienda', 'type' => OrganizationType::Shop]);
+
+        $this->assertTrue($organization->delete());
     }
 
     public function test_a_deletion_that_is_rolled_back_keeps_the_notices(): void
@@ -118,18 +143,21 @@ final class AgreementReviewDueNotificationTest extends ModuleTestCase
             // Expected
         }
 
-        $this->assertCount(1, $this->bellOf($admin));
+        $this->assertBellIsAbout($admin, 'Descuento');
     }
 
-    /**
-     * @return list<string>
-     */
-    private function bellOf(UserModel $user): array
+    private function assertBellIsAbout(UserModel $user, string ...$agreements): void
     {
-        return array_values(array_map(
+        $titles = array_map(
             static fn (SiteNotificationItemDTO $notice): string => $notice->title,
             app(SiteNotificationServiceInterface::class)->latest($user, 10),
-        ));
+        );
+
+        $this->assertCount(count($agreements), $titles);
+
+        foreach ($agreements as $agreement) {
+            $this->assertStringContainsString($agreement, implode("\n", $titles));
+        }
     }
 
     public function test_the_mail_names_the_agreement_and_escapes_what_people_wrote(): void

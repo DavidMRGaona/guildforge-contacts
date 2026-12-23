@@ -7,6 +7,8 @@ namespace Modules\Contacts\Infrastructure\Mail;
 use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * An agreement as the core knows it in mails and bell notices, so a deleted one is forgotten:
@@ -30,7 +32,15 @@ final class AgreementMailSubject
             $subjects = app(MailSubjectMuteServiceInterface::class);
 
             foreach ($ids as $id) {
-                $subjects->forgetSubject(self::TYPE, $id);
+                // The agreement is already gone: a failure here never looks like it was not deleted
+                try {
+                    $subjects->forgetSubject(self::TYPE, $id);
+                } catch (Throwable $exception) {
+                    Log::error('Could not forget the notices of a deleted agreement.', [
+                        'agreement_id' => $id,
+                        'exception' => $exception::class,
+                    ]);
+                }
             }
         });
     }
