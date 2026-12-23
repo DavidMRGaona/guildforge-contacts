@@ -123,12 +123,18 @@ final class SharedAddressTest extends ModuleTestCase
         $this->assertFalse($again->refresh()->email_is_shared);
     }
 
-    public function test_another_address_is_not_shared_until_somebody_says_so(): void
+    public function test_another_address_keeps_the_mark_until_somebody_takes_it_off(): void
     {
         $this->luis->forceFill(['email_is_shared' => true])->save();
 
         $this->people()
-            ->callAction(TestAction::make('edit')->table($this->luis), data: ['email' => 'luis@example.test'])
+            ->callAction(TestAction::make('edit')->table($this->luis), data: ['email' => 'general@example.test'])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame(['general@example.test', true], [$this->luis->refresh()->email, $this->luis->email_is_shared]);
+
+        $this->people()
+            ->callAction(TestAction::make('edit')->table($this->luis), data: ['email' => 'luis@example.test', 'email_is_shared' => false])
             ->assertHasNoActionErrors();
 
         $this->assertFalse($this->luis->refresh()->email_is_shared);
@@ -140,21 +146,6 @@ final class SharedAddressTest extends ModuleTestCase
 
         $this->people()
             ->callAction(TestAction::make('edit')->table($this->luis), data: ['email' => 'TIENDA@example.test', 'role' => 'Encargado'])
-            ->assertHasNoActionErrors();
-
-        $this->assertTrue($this->luis->refresh()->email_is_shared);
-    }
-
-    public function test_going_back_to_the_stored_address_brings_its_mark_back(): void
-    {
-        $this->luis->forceFill(['email_is_shared' => true])->save();
-
-        $this->people()
-            ->mountAction(TestAction::make('edit')->table($this->luis))
-            ->setActionData(['email' => 'luis@example.test'])
-            ->assertActionDataSet(['email_is_shared' => false])
-            ->setActionData(['email' => 'Tienda@example.test'])
-            ->callMountedAction()
             ->assertHasNoActionErrors();
 
         $this->assertTrue($this->luis->refresh()->email_is_shared);
@@ -224,6 +215,31 @@ final class SharedAddressTest extends ModuleTestCase
         $this->assertModelMissing($ana);
         $this->assertSame('', $entry->refresh()->body);
         $this->assertFalse($this->luis->refresh()->email_is_shared);
+    }
+
+    public function test_the_general_address_stays_when_the_card_says_it_is_shared(): void
+    {
+        $this->shop->update(['phone' => '910000000']);
+        $this->marta->delete();
+
+        $this->people()->callAction(TestAction::make('delete')->table($this->luis->refresh()), data: ['everywhere' => true, 'confirmation' => true]);
+
+        $this->assertModelMissing($this->luis);
+        $this->assertSame([self::EMAIL, '910000000'], [$this->shop->refresh()->email, $this->shop->phone]);
+        $this->assertStringNotContainsString('Luis Soto', (string) $this->shop->notes);
+    }
+
+    public function test_the_texts_name_them_until_their_last_card_is_erased(): void
+    {
+        $other = OrganizationModel::query()->create(['name' => 'Otra', 'type' => OrganizationType::Shop]);
+        $again = $other->people()->create(['name' => 'Marta García', 'email' => 'marta@example.test']);
+
+        $this->people()->callAction(TestAction::make('delete')->table($this->marta), data: ['everywhere' => true, 'confirmation' => true]);
+        $this->assertStringContainsString('Marta García', (string) $this->shop->refresh()->notes);
+
+        Livewire::test(PeopleRelationManager::class, ['ownerRecord' => $other, 'pageClass' => EditOrganization::class])
+            ->callAction(TestAction::make('delete')->table($again), data: ['everywhere' => true, 'confirmation' => true]);
+        $this->assertStringNotContainsString('Marta García', (string) $this->shop->refresh()->notes);
     }
 
     public function test_it_is_not_deleted_without_the_box(): void

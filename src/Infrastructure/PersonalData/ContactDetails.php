@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Infrastructure\PersonalData;
 
+use Modules\Contacts\Domain\Exceptions\UnsearchableTextException;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
 use Normalizer;
-use RuntimeException;
 use SensitiveParameter;
 
 /**
@@ -24,8 +24,8 @@ final readonly class ContactDetails
 
     /**
      * @param  list<string>  $emails
-     * @param  array<string, string>  $names  as nameKey() gives them => as they are written
-     * @param  array<string, list<string>>  $longer  by nameKey(): the names of others that hold it
+     * @param  array<int|string, string>  $names  as nameKey() gives them (a number comes back as an int) => as they are written
+     * @param  array<int|string, list<string>>  $longer  by nameKey(): the names of others that hold it
      */
     private function __construct(
         #[SensitiveParameter] private array $emails,
@@ -44,10 +44,10 @@ final readonly class ContactDetails
         $patterns = [...$patterns, ...$phones->patterns()];
 
         // The longest first, so none is left half hidden by another
-        uksort($names, static fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
+        uksort($names, static fn (int|string $a, int|string $b): int => mb_strlen((string) $b) <=> mb_strlen((string) $a));
 
         foreach ($names as $key => $name) {
-            if (str_contains($key, ' ')) {
+            if (str_contains((string) $key, ' ')) {
                 $patterns[] = $this->namePattern($name, $longer[$key] ?? []);
             }
         }
@@ -115,8 +115,7 @@ final readonly class ContactDetails
             $hidden = preg_replace_callback($pattern, static fn (): string => $placeholder, $text);
 
             if ($hidden === null) {
-                // Never taken for a text that names nobody. The text is not told
-                throw new RuntimeException('A text of the contacts could not be searched for what names a person.');
+                throw UnsearchableTextException::make();
             }
 
             $text = $hidden;

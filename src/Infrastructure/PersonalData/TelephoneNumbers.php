@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Infrastructure\PersonalData;
 
+use Modules\Contacts\Domain\Exceptions\UnsearchableTextException;
 use SensitiveParameter;
 
 /**
@@ -117,11 +118,11 @@ final readonly class TelephoneNumbers
         $found = [];
 
         foreach ($this->patterns() as $pattern) {
-            $field = (string) preg_replace_callback($pattern, static function (array $match) use (&$found): string {
+            $field = preg_replace_callback($pattern, static function (array $match) use (&$found): string {
                 $found[] = trim($match[0]);
 
                 return '/';
-            }, $field);
+            }, $field) ?? throw UnsearchableTextException::make();
         }
 
         return implode(' / ', $found);
@@ -132,9 +133,14 @@ final readonly class TelephoneNumbers
     {
         $left = [];
         $changed = false;
+        $parts = preg_split('~\s*(?:[/;|\n]|,(?!\s*(?:ext|int|x|#))|\s[yo]\s)\s*~iu', $field);
 
-        foreach (preg_split('~\s*(?:[/;|\n]|,(?!\s*(?:ext|int|x|#))|\s[yo]\s)\s*~iu', $field) ?: [$field] as $part) {
-            $without = preg_replace($this->patterns(), ' ', $part) ?? $part;
+        if ($parts === false) {
+            throw UnsearchableTextException::make();
+        }
+
+        foreach ($parts as $part) {
+            $without = preg_replace($this->patterns(), ' ', $part) ?? throw UnsearchableTextException::make();
 
             if ($without === $part) {
                 $left[] = $part;

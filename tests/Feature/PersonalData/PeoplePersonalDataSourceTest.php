@@ -489,6 +489,23 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertSame([null, null], [$shop->email, $shop->phone]);
     }
 
+    public function test_a_card_named_with_a_number_stops_nobody(): void
+    {
+        $shop = $this->organization(['notes' => 'Marta García, o el 612345678']);
+        $this->person($shop, ['email' => self::EMAIL, 'notes' => 'Se turna con 612345678']);
+        $number = $this->person($shop, ['name' => '612345678', 'email' => 'numero@example.test', 'notes' => 'Avisa a Marta García']);
+
+        $this->assertStringContainsString('Marta García', $this->exported());
+        $this->assertSame(PersonalDataErasureOutcome::Anonymized, $this->erase()->outcome);
+        $this->assertSame('Avisa a [dato retirado]', $number->refresh()->notes);
+        $this->assertSame('[dato retirado], o el 612345678', $shop->refresh()->notes);
+
+        $theirs = PersonalDataSubject::forEmail('numero@example.test');
+        $this->assertStringContainsString('612345678', $this->exported($theirs));
+        $this->assertSame(PersonalDataErasureOutcome::Erased, $this->erase($theirs)->outcome);
+        $this->assertModelMissing($number);
+    }
+
     public function test_a_title_that_grows_still_fits(): void
     {
         $shop = $this->organization();

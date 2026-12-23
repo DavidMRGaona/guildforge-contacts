@@ -147,7 +147,7 @@ return [
         'person_heading' => 'Delete the contact person',
         'person_description' => 'Their card will be deleted. Their history entries are left without a chosen person, and the texts that name them do not change, unless you tick the first option.',
         'person_everywhere' => 'Also delete their data from the history and the texts',
-        'person_everywhere_hint' => 'Empties the history entries where they are chosen and takes their full name, email and phone out of the other texts. Tick it if they have asked for their data to be erased.',
+        'person_everywhere_hint' => 'Empties the history entries where they are chosen and takes their full name, email and phone out of the other texts. If the email of the organization is theirs, it is removed too, and so are all the phones of the organization if nobody else is there. If it is the general email, first mark on their card that several people use it. Choose this option if they have asked for their data to be erased.',
         'person_check' => 'I understand that they will be deleted for good and that it cannot be undone',
         'agreement_heading' => 'Delete the agreement',
         'agreement_description' => 'The agreement will be deleted with its terms, dates and links, and it cannot be recovered. If it is no longer in force, mark it as ended: it is kept.',

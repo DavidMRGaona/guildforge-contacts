@@ -30,7 +30,9 @@ Estos pasos son para quien puede **gestionar** contactos. Qué es cada cosa y c�
 
 Al borrar a una persona de contacto se elimina su ficha, y sus entradas del historial se quedan sin persona elegida. Si marcas **Borrar también sus datos del historial y de los textos**, esas entradas se quedan además sin texto, y su nombre completo, su correo y su teléfono se quitan de los demás textos. No se puede deshacer.
 
-Si varias personas usan el mismo correo, marca en su ficha **Este correo lo usan varias personas**.
+Si tiene ficha en varias organizaciones, bórrala en todas.
+
+Si el correo de una ficha es el general de la organización, o lo usan varias personas, marca en ella **Este correo lo usan varias personas**, también al crearla.
 
 ## Anotar en el historial
 
