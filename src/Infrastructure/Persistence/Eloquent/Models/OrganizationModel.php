@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
 use Modules\Contacts\Domain\Enums\OrganizationType;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\Concerns\TellsWhetherItChanged;
+use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
 
 /**
  * An outside organization the association deals with. Deleting it deletes everything that hangs
@@ -64,8 +65,15 @@ final class OrganizationModel extends Model
 
     protected static function booted(): void
     {
-        // Its agreements go through the database's cascade, which tells nobody
-        self::deleting(static fn (self $organization) => AgreementModel::forgetNotices($organization->agreements()->pluck('id')->all()));
+        // The database takes its agreements along without their model events: they are read before
+        // it goes, so their notices go too
+        self::deleting(static function (self $organization): void {
+            $organization->setRelation('agreements', $organization->agreements()->get());
+        });
+
+        self::deleted(static function (self $organization): void {
+            AgreementMailSubject::forgetOnceDeleted(...$organization->agreements->modelKeys());
+        });
     }
 
     protected function casts(): array

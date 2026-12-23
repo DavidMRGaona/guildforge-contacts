@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
@@ -66,7 +67,7 @@ final readonly class ContactsEraser
         $this->write(InteractionModel::query(), $found->interactions);
 
         // What the managers were told of an agreement said its title
-        AgreementModel::forgetNotices(array_keys(array_filter($found->agreements, static fn (array $changes): bool => array_key_exists('title', $changes))));
+        AgreementMailSubject::forget(...array_keys(array_filter($found->agreements, static fn (array $changes): bool => array_key_exists('title', $changes))));
 
         // Their entries lose the link with them
         PersonModel::query()->whereKey($contacts->people->modelKeys())->delete();
