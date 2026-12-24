@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Infrastructure\Persistence\Eloquent\Models;
 
+use App\Application\Services\TimezoneServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -53,6 +54,19 @@ final class InteractionModel extends Model
         'agreement_id',
         'author_id',
     ];
+
+    protected static function booted(): void
+    {
+        // On the day it is written, whatever day it says: one still to come would keep people for ever
+        self::created(static fn (self $entry) => OrganizationModel::moved($entry->organization_id, now()));
+
+        self::updated(static function (self $entry): void {
+            if ($entry->wasChanged('occurred_on')) {
+                $day = app(TimezoneServiceInterface::class)->displayDayRange($entry->occurred_on->format('Y-m-d'))[0];
+                OrganizationModel::moved($entry->organization_id, min($day, now()->toDateTimeImmutable()));
+            }
+        });
+    }
 
     protected function casts(): array
     {

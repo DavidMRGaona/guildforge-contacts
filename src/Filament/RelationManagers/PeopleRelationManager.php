@@ -20,6 +20,9 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Contacts\Filament\Actions\ContactActions;
 use Modules\Contacts\Filament\Concerns\RefusesStaleDialogs;
+use Modules\Contacts\Filament\Support\ArchivedPeopleTexts;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 
 /**
  * The «Personas de contacto» tab of an organization. A person never lives outside one.
@@ -137,13 +140,20 @@ class PeopleRelationManager extends RelationManager
             ->headerActions([
                 CreateAction::make()
                     ->label(__('contacts::contacts.relation_managers.people.create'))
-                    ->modalHeading(__('contacts::contacts.relation_managers.people.create')),
+                    ->modalHeading(__('contacts::contacts.relation_managers.people.create'))
+                    ->using(function (array $data): PersonModel {
+                        $person = new PersonModel([...$data, 'organization_id' => $this->getOwnerRecord()->getKey()]);
+                        $this->orSayItChanged(fn () => app(ContactsWriter::class)->create($person));
+
+                        return $person;
+                    })
+                    ->after(fn () => $this->dispatch(ArchivedPeopleTexts::CHANGED)),
             ])
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
                     $this->editAction(),
-                    ContactActions::deletePerson(),
+                    ContactActions::deletePerson()->after(fn () => $this->dispatch(ArchivedPeopleTexts::CHANGED)),
                 ]),
             ]);
     }

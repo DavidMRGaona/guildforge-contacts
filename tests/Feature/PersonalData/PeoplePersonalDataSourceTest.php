@@ -109,7 +109,7 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
     {
         // A new column must be looked at: does it hold anything about somebody?
         $known = [
-            'contacts_organizations' => ['id', 'name', 'type', 'status', 'website', 'email', 'phone', 'address', 'notes', 'created_at', 'updated_at'],
+            'contacts_organizations' => ['id', 'name', 'type', 'status', 'website', 'email', 'phone', 'address', 'notes', 'last_movement_at', 'details_settled', 'created_at', 'updated_at'],
             'contacts_people' => ['id', 'organization_id', 'name', 'role', 'email', 'email_is_shared', 'phone', 'notes', 'created_at', 'updated_at'],
             'contacts_interactions' => ['id', 'organization_id', 'occurred_on', 'kind', 'body', 'person_id', 'author_id', 'created_at', 'updated_at', 'agreement_id'],
             'contacts_agreements' => ['id', 'organization_id', 'title', 'kind', 'status', 'starts_on', 'ends_on', 'review_on', 'conditions', 'document_url', 'responsible_id', 'last_reminded_for', 'created_at', 'updated_at'],

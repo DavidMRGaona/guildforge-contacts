@@ -23,7 +23,26 @@ La lista se puede filtrar por **Tipo** y por **Estado**.
 
 ### Archivada o borrada
 
-Una organización **archivada** deja de salir en la lista por defecto, pero conserva sus personas, su historial, sus acuerdos y sus vínculos, y se puede desarchivar. **Borrarla** elimina todo eso y no se puede deshacer. Al borrar a una persona de contacto se elimina su ficha, y puedes elegir si se quitan también sus datos del historial y de los demás textos.
+Una organización **archivada** deja de salir en la lista por defecto, pero conserva su historial, sus acuerdos y sus vínculos, y se puede desarchivar. Los datos de sus **personas de contacto** no se guardan para siempre: se borran pasado un tiempo. **Borrarla** elimina todo y no se puede deshacer. Al borrar a una persona de contacto se elimina su ficha, y puedes elegir si se quitan también sus datos del historial y de los demás textos.
+
+### Las personas de una organización archivada
+
+Sus datos se borran solos cuando pasa el plazo que la administración elige en **Privacidad** (2 años si nadie lo ha cambiado). El plazo cuenta desde lo último que haya pasado: el día en que se archivó, la última anotación del historial o la última persona añadida. La página de la organización dice a partir de qué día se borrarán.
+
+- **Se borra** su ficha, el texto de las entradas del historial en las que está elegida, y su nombre completo, su correo y su teléfono de los demás textos. No se puede deshacer.
+- **Del correo y los teléfonos de esa organización** se quita solo lo que sea de una persona. Lo que tengan en su ficha dos o más personas distintas, como el teléfono de la centralita, es de la organización y se queda, igual que los demás números, aunque no quede nadie en ella.
+- **El correo y los teléfonos de las demás organizaciones no se tocan**, aunque coincidan con los de la persona. Las que están en uso no pierden cómo contactar con ellas, y las archivadas esperan a que se cumpla su propio plazo.
+- **Se queda** la organización, con sus acuerdos y sus vínculos.
+- **Para que no pase**, desarchívala: deja de contar. Si la vuelves a archivar, empieza de cero. Una anotación o una persona nueva también vuelven a empezar la cuenta, para todas las de la organización. Cambiar una ficha que ya estaba no.
+- **La fecha nunca se adelanta** al quitar cosas: borrar la última anotación o a la última persona la deja como estaba. Una anotación cuenta desde el día en que se escribe, aunque lleve una fecha posterior.
+- Las que ya estaban archivadas antes de que existiera este borrado cuentan desde la primera noche con él, no desde antes.
+
+Si la persona también tiene ficha en una organización sin archivar, **esa ficha se queda** con los datos que tenga. Los textos cambian en todas las organizaciones, también en las que están en uso: se quita lo que ya no esté en ninguna otra ficha. Por ejemplo:
+
+- Si en la ficha borrada tenía otro correo, ese correo antiguo se quita de las notas y del historial de la organización en uso.
+- Si no tiene ninguna otra ficha, su nombre completo, su correo y su teléfono se quitan de todos los textos que la nombren.
+
+Cuando es la persona quien pide el borrado, o lo haces tú a mano, su correo y su teléfono sí se quitan de todas las organizaciones, como se explica más abajo.
 
 ## Historial
 
@@ -61,7 +80,7 @@ Las personas de contacto son terceras personas que no han pedido estar aquí. Gu
 - **Sí**: nombre, cargo, y el correo o teléfono **profesional** con el que contactan con la asociación.
 - **Mejor no**: teléfonos o direcciones particulares, datos de salud, ideas políticas o religiosas, opiniones personales sobre alguien, ni nada que no dirías delante de la propia persona.
 - **Notas e historial**: hechos y acuerdos, no juicios. Una frase como "prefiere que se le escriba por la mañana" sobra o basta, según el caso.
-- Borra o archiva lo que ya no haga falta.
+- Borra o archiva lo que ya no haga falta. Al archivar una organización, los datos de sus personas se borran pasado un tiempo.
 - La persona **puede leer** sus notas y las entradas del historial en las que está elegida, si pide una copia de sus datos.
 
 ## Cuando alguien pide sus datos o que se borren

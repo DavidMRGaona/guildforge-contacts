@@ -7,6 +7,7 @@ namespace Modules\Contacts\Filament\Resources\OrganizationResource\Pages;
 use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
+use Modules\Contacts\Filament\Concerns\TellsWhenArchivedPeopleGo;
 use Modules\Contacts\Filament\Resources\OrganizationResource;
 
 /**
@@ -15,6 +16,7 @@ use Modules\Contacts\Filament\Resources\OrganizationResource;
 class ViewOrganization extends ViewRecord
 {
     use HasKnowledgeGuideAction;
+    use TellsWhenArchivedPeopleGo;
 
     protected static string $resource = OrganizationResource::class;
 

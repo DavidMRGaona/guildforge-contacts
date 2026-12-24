@@ -9,6 +9,7 @@ use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Contacts\Filament\Actions\ContactActions;
 use Modules\Contacts\Filament\Concerns\RefusesStaleForms;
+use Modules\Contacts\Filament\Concerns\TellsWhenArchivedPeopleGo;
 use Modules\Contacts\Filament\Resources\OrganizationResource;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 
@@ -16,6 +17,7 @@ class EditOrganization extends EditRecord
 {
     use HasKnowledgeGuideAction;
     use RefusesStaleForms;
+    use TellsWhenArchivedPeopleGo;
 
     protected static string $resource = OrganizationResource::class;
 

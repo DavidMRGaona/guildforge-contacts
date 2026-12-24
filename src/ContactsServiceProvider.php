@@ -12,6 +12,7 @@ use App\Modules\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
 use Modules\Contacts\Application\Services\RecordLinkServiceInterface;
+use Modules\Contacts\Console\Commands\EraseArchivedPeopleCommand;
 use Modules\Contacts\Console\Commands\SendAgreementReviewsCommand;
 use Modules\Contacts\Filament\Support\ResponsibleCandidates;
 use Modules\Contacts\Infrastructure\Mail\AgreementMailSubjectTitleSource;
@@ -99,7 +100,7 @@ final class ContactsServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
-        $this->registerAgreementReviewReminder();
+        $this->registerScheduledCommands();
     }
 
     /**
@@ -142,10 +143,10 @@ final class ContactsServiceProvider extends ModuleServiceProvider
         ];
     }
 
-    private function registerAgreementReviewReminder(): void
+    private function registerScheduledCommands(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([SendAgreementReviewsCommand::class]);
+            $this->commands([SendAgreementReviewsCommand::class, EraseArchivedPeopleCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -153,6 +154,10 @@ final class ContactsServiceProvider extends ModuleServiceProvider
             $schedule->command('contacts:send-agreement-reviews')
                 ->dailyAt('07:00')
                 ->withoutOverlapping(10);
+
+            $schedule->command('contacts:erase-archived-people')
+                ->dailyAt('03:30')
+                ->withoutOverlapping(60);
         });
     }
 }

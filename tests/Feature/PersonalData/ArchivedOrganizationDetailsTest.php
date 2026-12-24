@@ -1,0 +1,291 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Contacts\Tests\Feature\PersonalData;
+
+use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\PendingCommand;
+use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
+use Modules\Contacts\Console\Commands\EraseArchivedPeopleCommand;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
+use Modules\Contacts\Infrastructure\Services\ContactsWriter;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\Privacy\FakeRetentionPolicy;
+
+/**
+ * The address and the telephones of the organizations when the period of an archived one is over
+ * (contacts#37): only that of the person goes, and only from the archived one. Nobody asked for it, so
+ * an organization in use never loses how to reach it. Whoever asks for their erasure still gets it all.
+ */
+final class ArchivedOrganizationDetailsTest extends ModuleTestCase
+{
+    private const string GENERAL = 'tienda@example.test';
+
+    protected ?string $moduleName = 'contacts';
+
+    protected bool $autoEnableModule = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->app->make(Kernel::class)->registerCommand($this->app->make(EraseArchivedPeopleCommand::class));
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $this->travelTo(CarbonImmutable::parse('2027-03-03 12:00', 'Europe/Madrid'));
+    }
+
+    public function test_an_organization_in_use_keeps_its_address_and_telephones_with_nobody_in_it(): void
+    {
+        $old = $this->organization('Tienda vieja', '910000000 / 612345678');
+        $this->marta($old);
+        $new = $this->organization('Tienda', '910000000 / 612345678', notes: 'Antes la llevaba Marta García');
+        $this->archive($old);
+
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame([self::GENERAL, '910000000 / 612345678'], $this->details($new));
+        $this->assertSame([null, '910000000'], $this->details($old));
+        // The other texts are as before
+        $this->assertSame('Antes la llevaba [dato retirado]', $new->notes);
+    }
+
+    /**
+     * @return iterable<string, array{string, string|null}>
+     */
+    public static function peopleInUse(): iterable
+    {
+        yield 'the same person: it is hers, and leaves the archived one' => ['Marta García', null];
+        yield 'somebody else: it is nobody\'s, and stays in both' => ['Luis Gómez', self::GENERAL];
+    }
+
+    #[DataProvider('peopleInUse')]
+    public function test_an_organization_in_use_keeps_them_with_somebody_in_it(string $name, ?string $leftInTheOld): void
+    {
+        $old = $this->organization('Tienda vieja', '910000000');
+        $this->marta($old);
+        $new = $this->organization('Tienda', '910000000 / 612345678');
+        $card = $new->people()->create(['name' => $name, 'email' => self::GENERAL]);
+        $this->archive($old);
+
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertSame([$card->id], PersonModel::query()->pluck('id')->all());
+        $this->assertSame(self::GENERAL, $card->refresh()->email);
+        $this->assertSame([self::GENERAL, '910000000 / 612345678'], $this->details($new));
+        $this->assertSame([$leftInTheOld, '910000000'], $this->details($old));
+    }
+
+    public function test_each_archived_organization_loses_them_when_its_own_time_is_over(): void
+    {
+        $first = $this->organization('Primera', '612345678 / 910000000');
+        $second = $this->organization('Segunda', '920000000, 612 34 56 78');
+        $this->marta($first);
+        $this->marta($second);
+        $this->archive($first);
+        $this->travelTo(CarbonImmutable::parse('2028-03-03 12:00', 'Europe/Madrid'));
+        $this->archive($second);
+
+        $this->eraseAfter('2029-03-04');
+        $this->assertSame([null, '910000000'], $this->details($first));
+        $this->assertSame([self::GENERAL, '920000000, 612 34 56 78'], $this->details($second));
+        $this->assertSame(1, $second->people()->count());
+
+        $this->eraseAfter('2030-03-04');
+        $this->assertSame([null, '910000000'], $this->details($first));
+        $this->assertSame([null, '920000000'], $this->details($second));
+        $this->assertDatabaseCount('contacts_people', 0);
+    }
+
+    /** What two of its people have is of the organization, whoever goes first */
+    public function test_a_telephone_several_of_its_people_answer_stays(): void
+    {
+        $shop = $this->organization('Tienda', '910000000 / 612345678 / 699111222');
+        $this->withTheSwitchboard($shop, 'Marta García', '612345678');
+        $this->withTheSwitchboard($shop, 'Luis Gómez', '699111222');
+        $this->archive($shop);
+
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame([self::GENERAL, '910000000'], $this->details($shop));
+    }
+
+    /** The second one alone the next night does not make it theirs, whoever is left for it */
+    #[DataProvider('whoeverIsLeft')]
+    public function test_a_run_cut_half_way_still_leaves_it_the_next_night(string $left): void
+    {
+        $shop = $this->organization('Tienda', '910000000 / 612345678 / 699111222');
+        $this->withTheSwitchboard($shop, 'Marta García', '612345678');
+        $this->withTheSwitchboard($shop, 'Luis Gómez', '699111222');
+        $this->archive($shop);
+        PersonModel::deleting(static function (PersonModel $person) use ($left): void {
+            // Only the first night
+            if ($person->name === $left && now()->isBefore('2029-03-05')) {
+                throw new RuntimeException('Cut');
+            }
+        });
+
+        $this->eraseAfter('2029-03-04', succeeds: false);
+        $this->assertSame([$left], PersonModel::query()->pluck('name')->all());
+
+        $this->eraseAfter('2029-03-05');
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame([self::GENERAL, '910000000'], $this->details($shop));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function whoeverIsLeft(): iterable
+    {
+        yield 'the last one' => ['Luis Gómez'];
+        yield 'the first one' => ['Marta García'];
+    }
+
+    public function test_in_use_again_and_archived_later_its_details_are_looked_at_again(): void
+    {
+        $shop = $this->organization('Tienda', '910000000');
+        $this->marta($shop);
+        $this->archive($shop);
+        $this->eraseAfter('2029-03-04');
+
+        app(OrganizationArchiveServiceInterface::class)->unarchive($shop->refresh());
+        $shop->update(['email' => self::GENERAL, 'phone' => '910000000 / 612345678']);
+        $this->marta($shop);
+        $this->archive($shop);
+        $this->eraseAfter('2031-03-05');
+
+        $this->assertSame([null, '910000000'], $this->details($shop));
+    }
+
+    public function test_somebody_added_after_a_run_cut_half_way_leaves_no_telephone_behind(): void
+    {
+        $shop = $this->organization('Tienda', '910000000');
+        $this->marta($shop);
+        $this->archive($shop);
+        $this->eraseAfter('2029-03-04');
+        $shop->refresh()->update(['phone' => '910000000 / 699111222']);
+        $shop->people()->create(['name' => 'Luis Gómez', 'phone' => '699111222']);
+
+        $this->eraseAfter('2031-03-05');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame([null, '910000000'], $this->details($shop));
+    }
+
+    /** Two people with the same name and different addresses are two people */
+    public function test_a_telephone_a_namesake_answers_too_stays(): void
+    {
+        $shop = $this->organization('Tienda', '612345678');
+        $other = $this->organization('Otra', null);
+        $this->marta($shop);
+        $other->people()->create(['name' => 'Marta García', 'email' => 'otra@example.test', 'phone' => '612 345 678']);
+        $this->archive($shop);
+
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertSame([null, '612345678'], $this->details($shop));
+    }
+
+    /**
+     * @return iterable<string, array{string, string|null}>
+     */
+    public static function telephones(): iterable
+    {
+        yield 'hers among others' => ['910 000 000/+34 612-345-678/699111222', '910 000 000 / 699111222'];
+        yield 'hers first, with commas' => ['0034 612345678, 910000000', '910000000'];
+        yield 'none is hers' => ['910000000 / 699 111 222', '910000000 / 699 111 222'];
+        yield 'only hers' => ['612 34 56 78', null];
+    }
+
+    #[DataProvider('telephones')]
+    public function test_only_hers_leaves_the_telephones_of_the_archived_one_with_nobody_left(string $phones, ?string $left): void
+    {
+        $shop = $this->organization('Tienda', $phones);
+        $this->marta($shop);
+        $this->archive($shop);
+
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertSame([null, $left], $this->details($shop));
+    }
+
+    /**
+     * @return iterable<string, array{Closure(PersonModel): void}>
+     */
+    public static function erasuresOnRequest(): iterable
+    {
+        yield 'she asks for it' => [static function (): void {
+            DB::transaction(static fn () => app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail(self::GENERAL)));
+        }];
+        yield 'from the panel' => [static function (PersonModel $card): void {
+            app(ContactsWriter::class)->deletePerson($card, true);
+        }];
+    }
+
+    /**
+     * @param  Closure(PersonModel): void  $erase
+     */
+    #[DataProvider('erasuresOnRequest')]
+    public function test_an_erasure_on_request_still_takes_them_out_of_every_organization(Closure $erase): void
+    {
+        $old = $this->organization('Tienda vieja', '910000000 / 612345678');
+        $card = $this->marta($old);
+        $new = $this->organization('Tienda', '910000000 / 612345678');
+        $this->archive($old);
+
+        $erase($card);
+
+        $this->assertSame([null, null], $this->details($old));
+        $this->assertSame([null, null], $this->details($new));
+    }
+
+    private function organization(string $name, ?string $phone, ?string $notes = null): OrganizationModel
+    {
+        return OrganizationModel::query()->create(['name' => $name, 'type' => 'shop', 'email' => self::GENERAL, 'phone' => $phone, 'notes' => $notes]);
+    }
+
+    private function marta(OrganizationModel $organization): PersonModel
+    {
+        return $organization->people()->create(['name' => 'Marta García', 'email' => self::GENERAL, 'phone' => '612345678']);
+    }
+
+    private function withTheSwitchboard(OrganizationModel $organization, string $name, string $own): PersonModel
+    {
+        return $organization->people()->create(['name' => $name, 'email' => self::GENERAL, 'phone' => "910000000 / {$own}"]);
+    }
+
+    private function archive(OrganizationModel $organization): void
+    {
+        app(OrganizationArchiveServiceInterface::class)->archive($organization);
+    }
+
+    private function eraseAfter(string $day, bool $succeeds = true): void
+    {
+        $this->travelTo(CarbonImmutable::parse("{$day} 03:30", 'Europe/Madrid'));
+        $command = $this->artisan('contacts:erase-archived-people');
+        $this->assertInstanceOf(PendingCommand::class, $command);
+        $command->assertExitCode($succeeds ? 0 : 1)->run();
+    }
+
+    /**
+     * @return array{string|null, string|null}
+     */
+    private function details(OrganizationModel $organization): array
+    {
+        $organization->refresh();
+
+        return [$organization->email, $organization->phone];
+    }
+}

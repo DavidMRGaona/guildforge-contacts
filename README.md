@@ -4,7 +4,7 @@ Módulo de [GuildForge](https://github.com/DavidMRGaona/guildforge) para llevar 
 
 ## Qué hace
 
-- **Organizaciones** (proveedores, tiendas, instituciones, patrocinadores, medios...) con sus datos de contacto. Se pueden **archivar** (se conserva todo) o **borrar** (se borran también sus personas, historial, acuerdos y vínculos; pide doble confirmación).
+- **Organizaciones** (proveedores, tiendas, instituciones, patrocinadores, medios...) con sus datos de contacto. Se pueden **archivar** (se conserva todo, salvo los datos de sus personas, que se borran pasado un plazo) o **borrar** (se borran también sus personas, historial, acuerdos y vínculos; pide doble confirmación).
 - **Personas de contacto** de cada organización.
 - **Historial** de la relación: reuniones, llamadas, correos y mensajes, con su autor.
 - **Acuerdos** informales con una organización: tipo, estado (activo, en pausa, terminado), fechas opcionales, condiciones, enlace https al documento, responsable y **fecha de revisión**. La organización de un acuerdo no cambia una vez creado.
@@ -34,7 +34,7 @@ Ningún rol los recibe por defecto: la administración los marca en el editor de
 
 ## Datos personales
 
-Dos fuentes del contrato de datos personales del core (`docs/modules/personal-data.md`), sin plazo de conservación propio:
+Dos fuentes del contrato de datos personales del core (`docs/modules/personal-data.md`):
 
 | Fuente | Qué cubre | Al borrar |
 |---|---|---|
@@ -48,9 +48,18 @@ Dos fuentes del contrato de datos personales del core (`docs/modules/personal-da
 - Si se retira un nombre del título de un acuerdo, se olvidan sus avisos, sus líneas del resumen diario y sus silencios (`AgreementMailSubject::forget()`), en la misma transacción.
 - El título que tiene ahora un acuerdo silenciado lo da `AgreementMailSubjectTitleSource` (core#1229), solo a quien puede ver los contactos.
 
+### Personas de organizaciones archivadas
+
+Comando programado `contacts:erase-archived-people`, cada día a las 03:30 en la zona horaria de visualización del sitio. Borra a las personas de las organizaciones archivadas cuando pasa el plazo `archived_contacts` de la página "Privacidad" del core (`docs/modules/retention-policy.md`), que se lee en cada pasada. Si no se puede leer, no borra nada.
+
+- **Desde cuándo cuenta**: `contacts_organizations.last_movement_at`, que guarda lo último que ha pasado en una organización archivada: el archivado, una anotación o una persona añadida. Lo escriben los modelos, solo hacia delante: borrar una anotación o a una persona no adelanta nada, y desarchivar lo vacía. Una anotación cuenta desde el día en que se escribe, aunque lleve una fecha posterior. Ese día cuenta entero, en la zona de visualización. `ArchivedPeopleRetention` es la única que calcula el día del borrado, para la tarea y para lo que dice el panel.
+- **Las que ya estaban archivadas** lo tienen vacío: la primera pasada apunta su propio momento, así que cuentan desde entonces y nunca se borra antes de tiempo.
+- **Qué borra**: lo mismo que `contacts.people` en fichas, historial y textos, ficha a ficha (`ContactsEraser::eraseArchivedCard()`), cada una en su transacción. **Del correo y los teléfonos de las organizaciones**, solo los de la archivada, y solo lo que es de esa persona: nunca se vacía el campo entero, y las demás organizaciones no se tocan, en uso o archivadas (`ContactsOfSubject::ofArchivedCard()`). Lo que tienen dos o más personas distintas es de la organización y se queda. Se resuelve una sola vez, con la primera ficha que se borra y todas aún presentes, y queda apuntado en `details_settled` en la misma transacción: si la pasada se corta, la noche siguiente no confunde lo compartido con lo de quien queda. Se vuelve a mirar si se añade a alguien o al desarchivar. El borrado que pide la persona, o el del panel, sigue quitándolos de todas. Con las filas ya bloqueadas vuelve a comprobar que sigue archivada y que el plazo ha pasado. Una que falla no para a las demás.
+- En el registro, solo números e ids.
+
 ## Requisitos
 
-- Core de GuildForge `^3.117.0`.
+- Core de GuildForge `^3.124.0`.
 - PHP 8.5 o superior, Laravel 13 o superior, Filament 5.
 
 En desarrollo: todavía no hay ninguna versión publicada.

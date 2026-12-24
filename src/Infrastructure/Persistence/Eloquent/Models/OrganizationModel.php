@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Contacts\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -30,8 +31,10 @@ use Modules\Contacts\Infrastructure\PersonalData\SharedAddresses;
  * @property string|null $phone
  * @property string|null $address
  * @property string|null $notes
+ * @property Carbon|null $last_movement_at of an archived one: when it was archived, or the last note or person since; empty when it was archived before this was kept
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property bool $details_settled whether what of its email and phone was of its people is already out, once their time was over
  * @property-read Collection<int, PersonModel> $people
  * @property-read Collection<int, InteractionModel> $interactions
  * @property-read Collection<int, AgreementModel> $agreements
@@ -66,6 +69,15 @@ final class OrganizationModel extends Model
 
     protected static function booted(): void
     {
+        // Whoever archives it, and however: its people are kept for some time counted from here. In use
+        // again, it stops
+        self::saving(static function (self $organization): void {
+            if ($organization->isDirty('status')) {
+                $organization->last_movement_at = $organization->status === OrganizationStatus::Archived ? now() : null;
+                $organization->details_settled = false;
+            }
+        });
+
         // The database takes its agreements along without their model events: they are read before
         // it goes, so their notices go too
         self::deleting(static function (self $organization): void {
@@ -86,7 +98,24 @@ final class OrganizationModel extends Model
         return [
             'type' => OrganizationType::class,
             'status' => OrganizationStatus::class,
+            'last_movement_at' => 'datetime',
+            'details_settled' => 'boolean',
         ];
+    }
+
+    /**
+     * Something happened with an archived organization: its people are kept counting from then. It never goes
+     * back, so taking away what happened does not bring their erasure forward (contacts#37). One archived
+     * nobody knows when waits for the night that starts to count it.
+     */
+    public static function moved(string $id, DateTimeInterface $moment): void
+    {
+        self::query()
+            ->whereKey($id)
+            ->where('status', OrganizationStatus::Archived->value)
+            ->where('last_movement_at', '<', $moment)
+            ->toBase()
+            ->update(['last_movement_at' => $moment]);
     }
 
     public static function formColumns(): array

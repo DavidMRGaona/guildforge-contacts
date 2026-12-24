@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Tests\Feature\PersonalData;
 
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
@@ -14,15 +15,20 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
 use Modules\Contacts\Domain\Enums\InteractionKind;
 use Modules\Contacts\Domain\Exceptions\ChangedMeanwhileException;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
 use Modules\Contacts\Infrastructure\PersonalData\TeamPersonalDataSource;
+use Modules\Contacts\Infrastructure\Privacy\ArchivedPeopleRetention;
 use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\Privacy\FakeRetentionPolicy;
 
 /**
  * An erasure and somebody saving at the same time, on two real connections (PostgreSQL only: SQLite
@@ -208,6 +214,121 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertNull($agreement->refresh()->responsible_id);
     }
 
+    public function test_the_erasure_of_an_archived_organization_waits_for_whoever_is_writing_a_note(): void
+    {
+        $this->archiveLongAgo();
+        $this->onSecond(fn () => app(ContactsWriter::class)->create(new InteractionModel([
+            'organization_id' => $this->shop,
+            'occurred_on' => now()->format('Y-m-d'),
+            'kind' => InteractionKind::Call,
+            'body' => 'Vuelven a abrir',
+        ])));
+
+        $this->assertWaits($this->eraseArchivedMarta(...));
+
+        $this->second()->commit();
+        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
+    }
+
+    public function test_the_erasure_of_an_archived_organization_waits_for_whoever_is_adding_somebody(): void
+    {
+        $this->archiveLongAgo();
+        $this->onSecond(fn () => app(ContactsWriter::class)->create(new PersonModel(['organization_id' => $this->shop, 'name' => 'Luis Gómez'])));
+
+        $this->assertWaits($this->eraseArchivedMarta(...));
+
+        $this->second()->commit();
+        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
+    }
+
+    public function test_the_erasure_of_an_archived_organization_waits_for_whoever_uses_it_again(): void
+    {
+        $this->archiveLongAgo();
+        $this->onSecond(fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop)));
+
+        $this->assertWaits($this->eraseArchivedMarta(...));
+
+        $this->second()->commit();
+        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
+    }
+
+    /** Either all of it or nothing: never an organization in use again without half of its details */
+    public function test_using_it_again_first_leaves_every_detail_of_the_organization(): void
+    {
+        $this->archiveLongAgo();
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['email' => $this->email(), 'phone' => '910000000 / 612345678']);
+        $this->second()->table('contacts_people')->where('id', $this->marta)->update(['phone' => '612345678']);
+        $unarchive = fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop));
+        $this->onSecond($unarchive);
+        $this->assertWaits($this->eraseArchivedMarta(...));
+
+        $this->second()->commit();
+
+        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertDatabaseHas('contacts_organizations', ['id' => $this->shop, 'status' => 'active', 'email' => $this->email(), 'phone' => '910000000 / 612345678']);
+        $this->assertDatabaseHas('contacts_people', ['id' => $this->marta, 'phone' => '612345678']);
+    }
+
+    public function test_using_it_again_waits_for_the_erasure_and_finds_it_done(): void
+    {
+        $this->archiveLongAgo();
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['email' => $this->email(), 'phone' => '910000000 / 612345678']);
+        $this->second()->table('contacts_people')->where('id', $this->marta)->update(['phone' => '612345678']);
+        $organization = OrganizationModel::query()->findOrFail($this->shop);
+        $this->onSecond($this->eraseArchivedMarta(...));
+        $this->assertWaits(fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop)));
+
+        $this->second()->commit();
+        // Read before the erasure, as the page that was open: only its status is written
+        app(OrganizationArchiveServiceInterface::class)->unarchive($organization);
+
+        $this->assertDatabaseHas('contacts_organizations', ['id' => $this->shop, 'status' => 'active', 'email' => null, 'phone' => '910000000']);
+        $this->assertDatabaseMissing('contacts_people', ['id' => $this->marta]);
+    }
+
+    public function test_the_people_of_an_organization_archived_long_ago_go(): void
+    {
+        $this->archiveLongAgo();
+
+        $this->assertTrue($this->eraseArchivedMarta());
+        $this->assertDatabaseMissing('contacts_people', ['id' => $this->marta]);
+    }
+
+    /** Both write down in the organization that something happened: neither may end up refused */
+    public function test_two_people_writing_notes_at_once_wait_for_each_other(): void
+    {
+        $this->archiveLongAgo();
+        $write = fn () => app(ContactsWriter::class)->create(new InteractionModel([
+            'organization_id' => $this->shop,
+            'occurred_on' => now()->format('Y-m-d'),
+            'kind' => InteractionKind::Call,
+            'body' => 'Siguen cerrados',
+        ]));
+        $this->onSecond($write);
+
+        $this->assertWaits($write);
+
+        $this->second()->commit();
+        $write();
+        $this->assertSame(3, DB::table('contacts_interactions')->where('organization_id', $this->shop)->count());
+    }
+
+    /** With its only note as old, so nothing but what the second connection does puts it off */
+    private function archiveLongAgo(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['status' => 'archived', 'last_movement_at' => '2015-01-01 10:00:00']);
+        $this->second()->table('contacts_interactions')->where('id', $this->entry)->update(['occurred_on' => '2015-01-01']);
+    }
+
+    private function eraseArchivedMarta(): bool
+    {
+        return app(ContactsEraser::class)->eraseArchivedCard(PersonModel::query()->findOrFail($this->marta), app(ArchivedPeopleRetention::class));
+    }
+
     private function email(): string
     {
         return "marta-{$this->marta}@example.test";
@@ -226,12 +347,20 @@ final class ErasureRaceTest extends ModuleTestCase
     /** By the second connection, which holds what it changed until it commits */
     private function beginErasure(): void
     {
+        $this->onSecond(fn () => app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail($this->email())));
+    }
+
+    /**
+     * @param  Closure(): mixed  $work
+     */
+    private function onSecond(Closure $work): void
+    {
         $default = DB::getDefaultConnection();
         DB::setDefaultConnection(self::SECOND);
 
         try {
             $this->second()->beginTransaction();
-            app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail($this->email()));
+            $work();
         } finally {
             DB::setDefaultConnection($default);
         }

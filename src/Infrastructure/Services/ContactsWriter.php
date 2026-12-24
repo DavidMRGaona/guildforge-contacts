@@ -19,7 +19,7 @@ use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 /**
  * Saves what the panel's forms write without bringing back what an erasure took away while they were
  * open (contacts#29). It holds the same rows as the erasure and in its order: the account, then the
- * person, then the record.
+ * organization, then the person, then the record.
  */
 final readonly class ContactsWriter
 {
@@ -29,9 +29,9 @@ final readonly class ContactsWriter
     public function __construct(private ContactsEraser $eraser) {}
 
     /**
-     * @throws ChangedMeanwhileException when the person of a new entry is gone
+     * @throws ChangedMeanwhileException when the person or the organization of a new record is gone
      */
-    public function create(AgreementModel|InteractionModel|LinkModel $record): void
+    public function create(AgreementModel|InteractionModel|LinkModel|PersonModel $record): void
     {
         DB::transaction(function () use ($record): void {
             $this->leaveOutErased($record);
@@ -103,6 +103,13 @@ final readonly class ContactsWriter
             if ($record->isDirty($column) && $userId !== null && UserModel::query()->withTrashed()->whereKey($userId)->whereNull('anonymized_at')->sharedLock()->first(['id']) === null) {
                 $record->setAttribute($column, null);
             }
+        }
+
+        // They put off the erasure of an archived organization's people and write so in it: held as the erasure
+        // does, so each waits for the other, and two at once too
+        if ((($record instanceof InteractionModel && $record->isDirty('occurred_on')) || ($record instanceof PersonModel && ! $record->exists))
+            && OrganizationModel::query()->whereKey($record->organization_id)->lock('for no key update')->first(['id']) === null) {
+            throw ChangedMeanwhileException::since($record->organization_id);
         }
 
         if ($record instanceof InteractionModel && $record->isDirty('person_id') && $record->person_id !== null

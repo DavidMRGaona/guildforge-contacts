@@ -10,6 +10,7 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Notifications\Notification;
 use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
+use Modules\Contacts\Filament\Support\ArchivedPeopleTexts;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
 use Modules\Contacts\Infrastructure\Services\ContactsWriter;
@@ -28,7 +29,7 @@ final class ContactActions
             ->color('gray')
             ->requiresConfirmation()
             ->modalHeading(__('contacts::contacts.actions.archive_heading'))
-            ->modalDescription(__('contacts::contacts.actions.archive_description'))
+            ->modalDescription(fn (OrganizationModel $record, ArchivedPeopleTexts $texts): string => $texts->onArchiving($record))
             ->authorize('archive')
             ->visible(fn (OrganizationModel $record): bool => $record->status === OrganizationStatus::Active)
             ->action(function (OrganizationModel $record, OrganizationArchiveServiceInterface $service): void {
