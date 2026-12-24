@@ -59,7 +59,7 @@ Comando programado `contacts:erase-archived-people`, cada día a las 03:30 en la
 
 ## Requisitos
 
-- Core de GuildForge `^3.117.0`.
+- Core de GuildForge `^3.124.0`.
 - PHP 8.5 o superior, Laravel 13 o superior, Filament 5.
 
 En desarrollo: todavía no hay ninguna versión publicada.
