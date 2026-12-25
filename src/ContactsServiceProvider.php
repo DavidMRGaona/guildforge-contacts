@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts;
 
+use App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface;
 use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
@@ -15,6 +16,7 @@ use Modules\Contacts\Application\Services\RecordLinkServiceInterface;
 use Modules\Contacts\Console\Commands\EraseArchivedPeopleCommand;
 use Modules\Contacts\Console\Commands\SendAgreementReviewsCommand;
 use Modules\Contacts\Filament\Support\ResponsibleCandidates;
+use Modules\Contacts\Infrastructure\Legal\ContactsPolicyPieces;
 use Modules\Contacts\Infrastructure\Mail\AgreementMailSubjectTitleSource;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
@@ -141,6 +143,16 @@ final class ContactsServiceProvider extends ModuleServiceProvider
             PeoplePersonalDataSource::class,
             TeamPersonalDataSource::class,
         ];
+    }
+
+    /**
+     * What the privacy policy says about the module (core >= 3.128, core#1278).
+     *
+     * @return array<class-string<PrivacyPolicyPiecesInterface>>
+     */
+    public function registerPrivacyPolicyPieces(): array
+    {
+        return [ContactsPolicyPieces::class];
     }
 
     private function registerScheduledCommands(): void
