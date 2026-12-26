@@ -46,7 +46,7 @@ final class ContactsPolicyPieces extends AbstractPrivacyPolicyPieces
     public function retention(): array
     {
         return [
-            new PolicyLineDTO('<strong>Contactos de otras organizaciones:</strong> Mientras la organización esté activa. Si se archiva, durante {{plazo_contactos}} desde que se archiva, desde la última anotación de su historial o desde la última persona añadida, lo que sea más reciente. Después se borran esas personas, lo hablado con ellas y lo que las nombra en las demás notas, salvo que también sean el contacto de otra organización. La organización y sus acuerdos se conservan.'),
+            new PolicyLineDTO('<strong>Contactos de otras organizaciones:</strong> Mientras la organización esté activa. Si se archiva, durante {{plazo_contactos}} desde que se archiva, desde la última anotación de su historial o desde la última persona añadida, lo que sea más reciente. Después se borran esas personas y lo hablado con ellas, y se quitan de las demás notas su nombre completo, su correo y su teléfono, salvo los que también consten en otra ficha de contacto. La organización y sus acuerdos se conservan.'),
         ];
     }
 
