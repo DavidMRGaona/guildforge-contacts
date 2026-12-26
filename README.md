@@ -57,9 +57,13 @@ Comando programado `contacts:erase-archived-people`, cada día a las 03:30 en la
 - **Qué borra**: lo mismo que `contacts.people` en fichas, historial y textos, ficha a ficha (`ContactsEraser::eraseArchivedCard()`), cada una en su transacción. **Del correo y los teléfonos de las organizaciones**, solo los de la archivada, y solo lo que es de esa persona: nunca se vacía el campo entero, y las demás organizaciones no se tocan, en uso o archivadas (`ContactsOfSubject::ofArchivedCard()`). Lo que tienen dos o más personas distintas es de la organización y se queda. Se resuelve una sola vez, con la primera ficha que se borra y todas aún presentes, y queda apuntado en `details_settled` en la misma transacción: si la pasada se corta, la noche siguiente no confunde lo compartido con lo de quien queda. Se vuelve a mirar si se añade a alguien o al desarchivar. El borrado que pide la persona, o el del panel, sigue quitándolos de todas. Con las filas ya bloqueadas vuelve a comprobar que sigue archivada y que el plazo ha pasado. Una que falla no para a las demás.
 - En el registro, solo números e ids.
 
+### Política de privacidad
+
+Lo que la política de privacidad del sitio dice de los contactos está en `src/Infrastructure/Legal/ContactsPolicyPieces.php` (contrato del core `docs/modules/privacy-policy-pieces.md`), solo en castellano y sin `lang/`. **Si cambia qué datos se guardan, cuánto tiempo o quién los ve, hay que repasar ese texto en el mismo cambio.** `tests/Feature/Legal/PrivacyPolicyPiecesTest.php` compara sus frases con lo que hace el código.
+
 ## Requisitos
 
-- Core de GuildForge `^3.124.0`.
+- Core de GuildForge `^3.128.0`.
 - PHP 8.5 o superior, Laravel 13 o superior, Filament 5.
 
 En desarrollo: todavía no hay ninguna versión publicada.
