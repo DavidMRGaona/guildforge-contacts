@@ -101,7 +101,7 @@ El sitio busca a la persona **por su correo**. Si tiene cuenta, solo vale el cor
 
 ### Correos que usan varias personas
 
-Con el correo general de una tienda no se puede saber quién escribe. Por eso, si varias personas con nombres distintos tienen el mismo correo, o si una ficha tiene marcada la casilla **Este correo lo usan varias personas**, no se entrega ni se borra nada. A quien lo pide se le dice que escriba a la asociación.
+Con el correo general de una tienda no se puede saber quién escribe. Por eso, si varias personas con nombres distintos tienen el mismo correo, o si una ficha tiene marcada la casilla **Este correo lo usan varias personas**, no se entrega ni se borra nada. A quien lo pide se le dice que escriba a la asociación. Quien atiende la petición en **Datos personales** ve cuántas fichas hay y dónde mirar. Si borras una a mano, las de las demás personas siguen ahí, así que al buscar ese correo volverá a salir el mismo aviso.
 
 La casilla se marca sola en las fichas que quedan cuando se borra a una de esas personas o se le cambia el correo. Si creas una ficha con el correo general de la organización, márcala tú, aunque sea la única con ese correo. Al cambiar el correo de una ficha, la casilla se queda como estaba: desmárcala si el nuevo es solo de esa persona.
 
@@ -113,7 +113,7 @@ Es lo que toca con un correo compartido o con una ficha sin correo:
 2. Si el correo de la organización es el general y también está en su ficha, marca antes en ella **Este correo lo usan varias personas**. Si no, se quita de la organización, y sus teléfonos también si no hay nadie más en ella.
 3. Antes de borrar nada, mira en la pestaña **Historial** las entradas en las que está elegida, por si hay algo que quieras conservar sin sus datos. Después ya no se sabrá cuáles eran.
 4. En **Personas de contacto**, elige **Borrar** en su ficha y marca **Borrar también sus datos del historial y de los textos**. Sin esa opción solo se borra la ficha. Un correo que también use otra persona no se quita de los textos.
-5. Si tiene ficha en varias organizaciones, repítelo en todas. Hasta que borras la última, los datos que se repiten en sus fichas se quedan en los demás textos.
+5. Si tiene ficha en varias organizaciones, repítelo en todas. Hasta que borras la última, los datos que se repiten en sus fichas se quedan en los demás textos. Si solo esa persona usaba el correo, búscalo después en **Datos personales** y borra lo que salga: puede quedar en la organización o en otros textos.
 6. Revisa lo que el sitio no toca.
 
 > [!IMPORTANT]

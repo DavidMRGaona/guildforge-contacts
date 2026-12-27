@@ -12,6 +12,7 @@ use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -72,9 +73,11 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
             $this->warnOfShared('copy', $subject, $contacts->people->count());
             $notice = __(self::TEXTS.'shared.copy');
 
-            return new PersonalDataExportDTO(['notice' => $notice], [
+            return PersonalDataExportDTO::needsReview(
+                $notice,
                 new PersonalDataRecordDTO($this->label(), [__(self::TEXTS.'notice') => $notice]),
-            ]);
+                $this->noteOfShared($contacts->people->count()),
+            );
         }
 
         $people = $contacts->people->map(fn (PersonModel $person): array => $this->personData($person, $contacts))->all();
@@ -141,17 +144,28 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
             // Once it is done: this also runs for a preview that is rolled back
             DB::afterCommit(fn () => $this->warnOfShared('erasure', $subject, $erased->count()));
 
-            // The month the association has to answer whoever asks (art. 12.3 GDPR)
-            return PersonalDataErasureDTO::retainedByLaw($this->timezone->today()->modify('+1 month'), __(self::TEXTS.'shared.erasure'));
+            return PersonalDataErasureDTO::needsReview($this->monthToAnswer(), __(self::TEXTS.'shared.erasure'), $this->noteOfShared($erased->count()));
         }
 
         if ($erased->doubtfulTelephones !== []) {
-            // Everything else is gone, but the request is not answered until somebody looks at those telephones
-            return PersonalDataErasureDTO::needsReview($this->timezone->today()->modify('+1 month'), __(self::TEXTS.'doubtful_telephones'));
+            // Their number is known from their cards, which are gone by now: something was always erased
+            return PersonalDataErasureDTO::needsReview($this->monthToAnswer(), __(self::TEXTS.'doubtful_telephones'), restErased: true);
         }
 
         // The organization, its history and its agreements stay, without anything that names the person
         return $erased->isEmpty() ? PersonalDataErasureDTO::erased() : PersonalDataErasureDTO::anonymized();
+    }
+
+    /** What the association has to answer whoever asks (art. 12.3 GDPR) */
+    private function monthToAnswer(): DateTimeImmutable
+    {
+        return $this->timezone->today()->modify('+1 month');
+    }
+
+    /** Only for whoever answers the request: how many cards there are and where, never whose */
+    private function noteOfShared(int $cards): string
+    {
+        return trans_choice(self::TEXTS.'shared.staff', $cards, ['count' => $cards]);
     }
 
     /** For whoever keeps the contacts to look into: never whose address it is */

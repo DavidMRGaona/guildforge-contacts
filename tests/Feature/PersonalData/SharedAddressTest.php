@@ -205,6 +205,27 @@ final class SharedAddressTest extends ModuleTestCase
         $this->assertNobodyIsHandedOverNorErased();
     }
 
+    /** What the note for whoever answers says to do when every card is of who asks */
+    public function test_nothing_is_left_of_somebody_with_two_names_once_erased_by_hand_and_looked_for_again(): void
+    {
+        $this->luis->delete();
+        $this->marta->forceFill(['email_is_shared' => false])->save();
+        $other = $this->shop->people()->create(['name' => 'Marta López', 'email' => self::EMAIL]);
+        $elsewhere = OrganizationModel::query()->create(['name' => 'Otra', 'type' => OrganizationType::Shop, 'notes' => 'Marta López y Marta García, tienda@example.test']);
+
+        foreach ([$this->marta, $other] as $card) {
+            $this->people()->callAction(TestAction::make('delete')->table($card), data: ['everywhere' => true, 'confirmation' => true])->assertHasNoActionErrors();
+        }
+
+        // The second one was marked when the first one went, so the address looked like somebody else's
+        $this->assertSame('[dato retirado] y [dato retirado], tienda@example.test', $elsewhere->refresh()->notes);
+        $erasure = DB::transaction(static fn () => app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail(self::EMAIL)));
+
+        $this->assertFalse($erasure->needsReview);
+        $this->assertSame('[dato retirado] y [dato retirado], [dato retirado]', $elsewhere->refresh()->notes);
+        $this->assertNull($this->shop->refresh()->email);
+    }
+
     public function test_a_card_without_an_address_can_be_erased_from_the_panel(): void
     {
         $ana = $this->shop->people()->create(['name' => 'Ana Pérez']);
