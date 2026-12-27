@@ -22,7 +22,6 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
-use Modules\Contacts\Infrastructure\PersonalData\ContactsChanges;
 use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
 use Modules\Contacts\Infrastructure\PersonalData\TeamPersonalDataSource;
@@ -146,42 +145,50 @@ final class ErasureRaceTest extends ModuleTestCase
             $shops[] = $shop;
         }
 
-        $order = ['contacts_organizations', 'contacts_people', 'contacts_agreements', 'contacts_interactions', 'contacts_links'];
-        $held = [];
-        $last = -1;
-        $outOfOrder = [];
-        $releases = 0;
-        Event::listen(static function (TransactionRolledBack $event) use (&$held, &$last, &$releases): void {
-            $held = [];
-            $last = -1;
-            $releases++;
-        });
-        DB::connection()->listen(static function (QueryExecuted $query) use (&$held, &$last, &$outOfOrder, $order): void {
-            if (preg_match('/from "(contacts_\w+)".* for (?:no key )?update$/', $query->sql, $match) !== 1) {
-                return;
-            }
-
-            $rank = (int) array_search($match[1], $order, true);
-            $new = array_diff(array_map(strval(...), $query->bindings), $held);
-
-            // Nor the same table twice: its rows are held by id
-            if ($new !== [] && $rank <= $last) {
-                $outOfOrder[] = $query->sql;
-            }
-
-            $held = [...$held, ...$new];
-            $last = $new === [] ? $last : max($last, $rank);
-        });
-
         $subject = PersonalDataSubject::forAccount((string) $user->id, $this->email());
-        DB::transaction(static function () use ($subject): void {
+        $this->assertHeldInOrder(static fn () => DB::transaction(static function () use ($subject): void {
             app(PeoplePersonalDataSource::class)->eraseFor($subject);
             app(TeamPersonalDataSource::class)->eraseFor($subject);
+        }));
+
+        $this->assertSame('Con [dato retirado]', $shops[2]->refresh()->notes);
+    }
+
+    /** Nor do all the people of an archived one, though each is named in other rows (contacts#57) */
+    public function test_the_rows_of_all_the_people_of_an_archived_organization_are_held_in_that_order_too(): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $people = ['Luis Gómez', 'Ana Ruiz', 'Eva Sanz'];
+        $archived = OrganizationModel::query()->create(['name' => 'Cerrada', 'type' => 'shop', 'phone' => '910000000 / 699111222']);
+        $inUse = [];
+
+        foreach ($people as $index => $name) {
+            // Somebody else with the address, who is marked when each goes, and texts that name them
+            $shop = OrganizationModel::query()->create(['name' => "Tienda {$index}", 'type' => 'shop', 'notes' => "Con {$name}"]);
+            $shop->people()->create(['name' => "Persona {$index}", 'email' => "comun-{$index}@example.test", 'notes' => 'Antes con '.$people[2 - $index]]);
+            $shop->agreements()->create(['title' => "De {$name}", 'kind' => 'other']);
+            $shop->interactions()->create(['occurred_on' => '2026-11-10', 'kind' => 'call', 'body' => 'Dice 910000000']);
+            $inUse[] = $shop;
+        }
+
+        foreach ($people as $index => $name) {
+            $archived->people()->create(['name' => $name, 'email' => "comun-{$index}@example.test", 'phone' => $index === 0 ? '910000000 / 699111222' : '910000000']);
+        }
+
+        DB::table('contacts_organizations')->where('id', $archived->id)->update(['status' => 'archived', 'last_movement_at' => '2015-01-01 10:00:00']);
+        $eraser = app(ContactsEraser::class);
+
+        $this->assertHeldInOrder(function () use ($eraser, $archived): void {
+            $this->assertCount(3, $eraser->eraseArchived($archived->refresh(), app(ArchivedPeopleRetention::class)));
         });
 
-        $this->assertSame([], $outOfOrder);
-        $this->assertGreaterThan(0, $releases);
-        $this->assertSame('Con [dato retirado]', $shops[2]->refresh()->notes);
+        $this->assertSame('910000000', $archived->refresh()->phone);
+        $this->assertSame(0, $archived->people()->count());
+        foreach ($inUse as $shop) {
+            $this->assertSame('Con [dato retirado]', $shop->refresh()->notes);
+            $this->assertSame('De [dato retirado]', $shop->agreements()->firstOrFail()->title);
+            $this->assertSame('Antes con [dato retirado]', $shop->people()->firstOrFail()->notes);
+        }
     }
 
     public function test_no_entry_is_added_with_somebody_who_is_going(): void
@@ -225,10 +232,10 @@ final class ErasureRaceTest extends ModuleTestCase
             'body' => 'Vuelven a abrir',
         ])));
 
-        $this->assertWaits($this->eraseArchivedMarta(...));
+        $this->assertWaits($this->eraseArchived(...));
 
         $this->second()->commit();
-        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertFalse($this->eraseArchived());
         $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
     }
 
@@ -237,10 +244,10 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->archiveLongAgo();
         $this->onSecond(fn () => app(ContactsWriter::class)->create(new PersonModel(['organization_id' => $this->shop, 'name' => 'Luis Gómez'])));
 
-        $this->assertWaits($this->eraseArchivedMarta(...));
+        $this->assertWaits($this->eraseArchived(...));
 
         $this->second()->commit();
-        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertFalse($this->eraseArchived());
         $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
     }
 
@@ -249,10 +256,10 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->archiveLongAgo();
         $this->onSecond(fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop)));
 
-        $this->assertWaits($this->eraseArchivedMarta(...));
+        $this->assertWaits($this->eraseArchived(...));
 
         $this->second()->commit();
-        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertFalse($this->eraseArchived());
         $this->assertDatabaseHas('contacts_people', ['id' => $this->marta]);
     }
 
@@ -264,11 +271,11 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->second()->table('contacts_people')->where('id', $this->marta)->update(['phone' => '612345678']);
         $unarchive = fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop));
         $this->onSecond($unarchive);
-        $this->assertWaits($this->eraseArchivedMarta(...));
+        $this->assertWaits($this->eraseArchived(...));
 
         $this->second()->commit();
 
-        $this->assertFalse($this->eraseArchivedMarta());
+        $this->assertFalse($this->eraseArchived());
         $this->assertDatabaseHas('contacts_organizations', ['id' => $this->shop, 'status' => 'active', 'email' => $this->email(), 'phone' => '910000000 / 612345678']);
         $this->assertDatabaseHas('contacts_people', ['id' => $this->marta, 'phone' => '612345678']);
     }
@@ -279,7 +286,7 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['email' => $this->email(), 'phone' => '910000000 / 612345678']);
         $this->second()->table('contacts_people')->where('id', $this->marta)->update(['phone' => '612345678']);
         $organization = OrganizationModel::query()->findOrFail($this->shop);
-        $this->onSecond($this->eraseArchivedMarta(...));
+        $this->onSecond($this->eraseArchived(...));
         $this->assertWaits(fn () => app(OrganizationArchiveServiceInterface::class)->unarchive(OrganizationModel::query()->findOrFail($this->shop)));
 
         $this->second()->commit();
@@ -294,7 +301,7 @@ final class ErasureRaceTest extends ModuleTestCase
     {
         $this->archiveLongAgo();
 
-        $this->assertTrue($this->eraseArchivedMarta());
+        $this->assertTrue($this->eraseArchived());
         $this->assertDatabaseMissing('contacts_people', ['id' => $this->marta]);
     }
 
@@ -317,6 +324,130 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertSame(3, DB::table('contacts_interactions')->where('organization_id', $this->shop)->count());
     }
 
+    /** What the panel has just written is looked at too, and nothing that was read before it (contacts#57) */
+    public function test_the_erasure_of_an_archived_organization_waits_for_whoever_is_changing_its_telephones(): void
+    {
+        $this->archiveLongAgo();
+        $this->addLuis();
+        $this->onSecond(function (): void {
+            $shop = OrganizationModel::query()->findOrFail($this->shop);
+            app(ContactsWriter::class)->update($shop, ['phone' => '910000000 / 699111222'], $shop->fingerprint());
+        });
+
+        $this->assertWaits($this->eraseArchived(...));
+
+        $this->second()->commit();
+        $this->assertTrue($this->eraseArchived());
+        $this->assertDatabaseHas('contacts_organizations', ['id' => $this->shop, 'phone' => '910000000']);
+        $this->assertSame(0, DB::table('contacts_people')->where('organization_id', $this->shop)->count());
+    }
+
+    public function test_the_erasure_of_an_archived_organization_waits_for_whoever_is_changing_any_of_its_cards(): void
+    {
+        $this->archiveLongAgo();
+        $luis = $this->addLuis();
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['phone' => '910000000 / 633444555']);
+        $this->onSecond(static function () use ($luis): void {
+            $card = PersonModel::query()->findOrFail($luis);
+            app(ContactsWriter::class)->update($card, ['phone' => '910000000 / 633444555'], $card->fingerprint());
+        });
+
+        $this->assertWaits($this->eraseArchived(...));
+
+        $this->second()->commit();
+        $this->assertTrue($this->eraseArchived());
+        $this->assertDatabaseHas('contacts_organizations', ['id' => $this->shop, 'phone' => '910000000']);
+    }
+
+    public function test_whoever_changes_an_archived_organization_or_its_cards_waits_for_the_erasure_and_saves_nothing(): void
+    {
+        $this->archiveLongAgo();
+        $luis = $this->addLuis();
+        $this->second()->table('contacts_organizations')->where('id', $this->shop)->update(['phone' => '910000000 / 699111222']);
+        $shop = OrganizationModel::query()->findOrFail($this->shop);
+        $card = PersonModel::query()->findOrFail($luis);
+        [$readShop, $readCard] = [$shop->fingerprint(), $card->fingerprint()];
+        $saves = [
+            static fn () => app(ContactsWriter::class)->update($shop, ['phone' => '910000000 / 699111222 / 920000000'], $readShop),
+            static fn () => app(ContactsWriter::class)->update($card, ['phone' => '699111222'], $readCard),
+        ];
+        $this->onSecond($this->eraseArchived(...));
+
+        foreach ($saves as $save) {
+            $this->assertWaits($save);
+        }
+
+        $this->second()->commit();
+        foreach ($saves as $save) {
+            $this->assertRefused($save);
+        }
+        $this->assertDatabaseHas('contacts_organizations', ['id' => $this->shop, 'phone' => '910000000']);
+    }
+
+    public function test_the_erasure_of_an_archived_organization_and_one_on_request_wait_for_each_other(): void
+    {
+        $this->archiveLongAgo();
+        $luis = $this->addLuis();
+        $this->beginErasure();
+
+        $this->assertWaits($this->eraseArchived(...));
+
+        $this->second()->commit();
+        $this->assertSame([$luis], DB::table('contacts_people')->where('organization_id', $this->shop)->pluck('id')->all());
+        $this->onSecond($this->eraseArchived(...));
+        $this->assertWaits(fn () => DB::transaction(static fn () => app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail("luis-{$luis}@example.test"))));
+
+        $this->second()->commit();
+        $this->assertSame(0, DB::table('contacts_people')->where('organization_id', $this->shop)->count());
+    }
+
+    private function addLuis(): string
+    {
+        $id = (string) Str::uuid();
+        $this->second()->table('contacts_people')->insert(['id' => $id, 'organization_id' => $this->shop, 'name' => 'Luis Gómez', 'email' => "luis-{$id}@example.test", 'phone' => '910000000 / 699111222']);
+        $this->second()->table('contacts_people')->where('id', $this->marta)->update(['phone' => '910000000']);
+
+        return $id;
+    }
+
+    /**
+     * @param  Closure(): mixed  $erase
+     */
+    private function assertHeldInOrder(Closure $erase): void
+    {
+        $order = ['contacts_organizations', 'contacts_people', 'contacts_agreements', 'contacts_interactions', 'contacts_links'];
+        $held = [];
+        $last = -1;
+        $outOfOrder = [];
+        $releases = 0;
+        Event::listen(static function (TransactionRolledBack $event) use (&$held, &$last, &$releases): void {
+            $held = [];
+            $last = -1;
+            $releases++;
+        });
+        DB::connection()->listen(static function (QueryExecuted $query) use (&$held, &$last, &$outOfOrder, $order): void {
+            if (preg_match('/from "(contacts_\w+)".* for (?:no key )?update$/', $query->sql, $match) !== 1) {
+                return;
+            }
+
+            $rank = (int) array_search($match[1], $order, true);
+            $new = array_diff(array_map(strval(...), $query->bindings), $held);
+
+            // Nor the same table twice: its rows are held by id
+            if ($new !== [] && $rank <= $last) {
+                $outOfOrder[] = $query->sql;
+            }
+
+            $held = [...$held, ...$new];
+            $last = $new === [] ? $last : max($last, $rank);
+        });
+
+        $erase();
+
+        $this->assertSame([], $outOfOrder);
+        $this->assertGreaterThan(0, $releases);
+    }
+
     /** With its only note as old, so nothing but what the second connection does puts it off */
     private function archiveLongAgo(): void
     {
@@ -325,9 +456,9 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->second()->table('contacts_interactions')->where('id', $this->entry)->update(['occurred_on' => '2015-01-01']);
     }
 
-    private function eraseArchivedMarta(): bool
+    private function eraseArchived(): bool
     {
-        return app(ContactsEraser::class)->eraseArchivedCard(PersonModel::query()->findOrFail($this->marta), app(ArchivedPeopleRetention::class)) instanceof ContactsChanges;
+        return app(ContactsEraser::class)->eraseArchived(OrganizationModel::query()->findOrFail($this->shop), app(ArchivedPeopleRetention::class)) !== [];
     }
 
     private function email(): string

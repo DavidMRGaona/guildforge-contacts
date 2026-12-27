@@ -34,7 +34,7 @@ use Modules\Contacts\Infrastructure\PersonalData\SharedAddresses;
  * @property Carbon|null $last_movement_at of an archived one: when it was archived, or the last note or person since; empty when it was archived before this was kept
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property bool $details_settled whether what of its email and phone was of its people is already out, once their time was over
+ * @property bool $details_settled only read: earlier versions erased its people one by one, and wrote here that what of its email and phone was theirs was already out. One left half way then still says so (contacts#57)
  * @property-read Collection<int, PersonModel> $people
  * @property-read Collection<int, InteractionModel> $interactions
  * @property-read Collection<int, AgreementModel> $agreements

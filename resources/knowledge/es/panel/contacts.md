@@ -33,6 +33,7 @@ Sus datos se borran solos cuando pasa el plazo que la administración elige en *
 - **Del correo y los teléfonos de esa organización** se quita solo lo que sea de una persona. Lo que tengan en su ficha dos o más personas distintas, como el teléfono de la centralita, es de la organización y se queda, igual que los demás números, aunque no quede nadie en ella. Si no se puede saber qué cifras son suyas, no se tocan, y **el sitio no te avisa**: después de la fecha del borrado, abre la organización y mira sus teléfonos.
 - **El correo y los teléfonos de las demás organizaciones no se tocan**, aunque coincidan con los de la persona. Las que están en uso no pierden cómo contactar con ellas, y las archivadas esperan a que se cumpla su propio plazo.
 - **Se queda** la organización, con sus acuerdos y sus vínculos.
+- **Se borran todas a la vez o ninguna**. Si una falla, las de esa organización esperan a la noche siguiente. La administración ve el fallo en la página **Errores**.
 - **Para que no pase**, desarchívala: deja de contar. Si la vuelves a archivar, empieza de cero. Una anotación o una persona nueva también vuelven a empezar la cuenta, para todas las de la organización. Cambiar una ficha que ya estaba no.
 - **La fecha nunca se adelanta** al quitar cosas: borrar la última anotación o a la última persona la deja como estaba. Una anotación cuenta desde el día en que se escribe, aunque lleve una fecha posterior.
 - Las que ya estaban archivadas antes de que existiera este borrado cuentan desde la primera noche con él, no desde antes.

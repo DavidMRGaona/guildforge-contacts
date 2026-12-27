@@ -123,36 +123,88 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
         $this->assertSame([self::GENERAL, '910000000'], $this->details($shop));
     }
 
-    /** The second one alone the next night does not make it theirs, whoever is left for it */
-    #[DataProvider('whoeverIsLeft')]
-    public function test_a_run_cut_half_way_still_leaves_it_the_next_night(string $left): void
+    /** All of them or nobody: with one left behind, nobody could tell the switchboard from their own (contacts#57) */
+    #[DataProvider('whoeverFails')]
+    public function test_when_one_cannot_go_nothing_changes_and_all_go_the_next_night(string $fails): void
     {
-        $shop = $this->organization('Tienda', '910000000 / 612345678 / 699111222');
+        $shop = $this->organization('Tienda', '910000000 / 612345678 / 699111222', notes: 'Preguntar a Marta García o a Luis Gómez');
         $this->withTheSwitchboard($shop, 'Marta García', '612345678');
         $this->withTheSwitchboard($shop, 'Luis Gómez', '699111222');
         $this->archive($shop);
-        PersonModel::deleting(static function (PersonModel $person) use ($left): void {
-            // Only the first night
-            if ($person->name === $left && now()->isBefore('2029-03-05')) {
-                throw new RuntimeException('Cut');
-            }
-        });
+        $this->failsTheFirstNight($fails);
+        $stored = $this->stored();
 
         $this->eraseAfter('2029-03-04', succeeds: false);
-        $this->assertSame([$left], PersonModel::query()->pluck('name')->all());
+        $this->assertSame($stored, $this->stored());
 
         $this->eraseAfter('2029-03-05');
         $this->assertDatabaseCount('contacts_people', 0);
         $this->assertSame([self::GENERAL, '910000000'], $this->details($shop));
+        $this->assertSame('Preguntar a [dato retirado] o a [dato retirado]', $shop->notes);
     }
 
     /**
      * @return iterable<string, array{string}>
      */
-    public static function whoeverIsLeft(): iterable
+    public static function whoeverFails(): iterable
     {
         yield 'the last one' => ['Luis Gómez'];
         yield 'the first one' => ['Marta García'];
+    }
+
+    /** What the panel writes between the two nights is looked at too (contacts#57) */
+    #[DataProvider('addedMeanwhile')]
+    public function test_what_is_added_after_a_night_that_failed_goes_too(string $column, string $added, ?string $left): void
+    {
+        $shop = $this->organization('Tienda', '910000000 / 612345678');
+        $shop->update(['email' => 'info@tienda.example']);
+        $this->withTheSwitchboard($shop, 'Marta García', '612345678');
+        $shop->people()->create(['name' => 'Luis Gómez', 'email' => 'luis@tienda.example', 'phone' => '910000000 / 699111222']);
+        $this->archive($shop);
+        $this->failsTheFirstNight('Luis Gómez');
+        $this->eraseAfter('2029-03-04', succeeds: false);
+
+        app(ContactsWriter::class)->update($shop->refresh(), [$column => $added], $shop->fingerprint());
+        $this->eraseAfter('2029-03-05');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame($left, $shop->refresh()->getAttribute($column));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string|null}>
+     */
+    public static function addedMeanwhile(): iterable
+    {
+        yield 'their telephone' => ['phone', '910000000 / 699111222', '910000000'];
+        yield 'their address' => ['email', 'luis@tienda.example', null];
+        yield 'nothing of theirs' => ['phone', '910000000 / 920000000', '910000000 / 920000000'];
+    }
+
+    /** By a version that erased them one by one: the switchboard looks like it is only of whoever is left */
+    public function test_an_organization_left_half_way_by_an_earlier_version_keeps_what_was_told_apart(): void
+    {
+        $shop = $this->organization('Tienda', '910000000');
+        $this->withTheSwitchboard($shop, 'Luis Gómez', '699111222');
+        $this->archive($shop);
+        DB::table('contacts_organizations')->where('id', $shop->id)->update(['details_settled' => true]);
+
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame([self::GENERAL, '910000000'], $this->details($shop));
+    }
+
+    /** Written apart it would not fit in its column, and would fail every night */
+    public function test_telephones_that_grow_when_one_is_taken_out_still_fit(): void
+    {
+        $shop = $this->organization('Tienda', '1/2/3/4/5/6/7/8/9/0/1/2/3/4/5/612345678');
+        $this->marta($shop);
+        $this->archive($shop);
+
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertSame([null, '1/2/3/4/5/6/7/8/9/0/1/2/3/4/5'], $this->details($shop));
     }
 
     public function test_in_use_again_and_archived_later_its_details_are_looked_at_again(): void
@@ -171,7 +223,7 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
         $this->assertSame([null, '910000000'], $this->details($shop));
     }
 
-    public function test_somebody_added_after_a_run_cut_half_way_leaves_no_telephone_behind(): void
+    public function test_somebody_added_after_the_others_went_leaves_no_telephone_behind(): void
     {
         $shop = $this->organization('Tienda', '910000000');
         $this->marta($shop);
@@ -319,6 +371,29 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
     private function withTheSwitchboard(OrganizationModel $organization, string $name, string $own): PersonModel
     {
         return $organization->people()->create(['name' => $name, 'email' => self::GENERAL, 'phone' => "910000000 / {$own}"]);
+    }
+
+    private function failsTheFirstNight(string $name): void
+    {
+        PersonModel::deleting(static function (PersonModel $person) use ($name): void {
+            if ($person->name === $name && now()->isBefore('2029-03-05')) {
+                throw new RuntimeException('Cut');
+            }
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function stored(): array
+    {
+        $rows = [];
+
+        foreach (['contacts_organizations', 'contacts_people'] as $table) {
+            $rows[$table] = DB::table($table)->orderBy('id')->get()->map(static fn (object $row): array => (array) $row)->all();
+        }
+
+        return $rows;
     }
 
     private function archive(OrganizationModel $organization): void
