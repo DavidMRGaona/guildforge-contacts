@@ -21,6 +21,9 @@ final readonly class ContactsOfSubject
     /** Size of agreements.title and people.role */
     private const int SHORT_TEXT_LENGTH = 255;
 
+    /** Size of organizations.phone */
+    private const int PHONE_LENGTH = 40;
+
     /**
      * @param  Collection<int, PersonModel>  $people  the cards that are theirs
      * @param  ContactDetails  $theirs  what only they have
@@ -66,10 +69,11 @@ final readonly class ContactsOfSubject
      * would lose how to reach it, and an archived one has a time of its own. In theirs only what is of one
      * person goes, and what several have is of the organization.
      *
-     * That is looked at once, for all its people together, when the first of them goes: with fewer left,
-     * what they shared would look like the last one's, on this run or on the next night's.
+     * @param  list<ContactDetails>  $ofItsPeople  what ofEachPersonOf() told apart with all its people there, to take
+     *                                             it out with this card; none when it is already out. With fewer of
+     *                                             them left, what they shared would look like the last one's
      */
-    public static function ofArchivedCard(PersonModel $person, OrganizationModel $organization): self
+    public static function ofArchivedCard(PersonModel $person, OrganizationModel $organization, array $ofItsPeople): self
     {
         $card = self::ofCard($person);
 
@@ -79,7 +83,7 @@ final readonly class ContactsOfSubject
             $card->ofOthers,
             false,
             $organization->id,
-            $organization->details_settled ? [] : self::ofEachPersonOf($organization),
+            $ofItsPeople,
         );
     }
 
@@ -89,7 +93,7 @@ final readonly class ContactsOfSubject
      *
      * @return list<ContactDetails>
      */
-    private static function ofEachPersonOf(OrganizationModel $organization): array
+    public static function ofEachPersonOf(OrganizationModel $organization): array
     {
         $everybody = PersonModel::query()->get(['id', 'organization_id', 'name', 'email', 'email_is_shared', 'phone']);
 
@@ -184,7 +188,10 @@ final readonly class ContactsOfSubject
         }
 
         // Everybody's at once: one after another, what is left would depend on who goes first
-        return ContactDetails::telephonesOfAll($this->whoseDetailsGo())->takeOutOf($organization->phone);
+        $left = ContactDetails::telephonesOfAll($this->whoseDetailsGo())->takeOutOf($organization->phone);
+
+        // Written apart they may take more than before, and one that does not fit would never be erased
+        return $left !== null && mb_strlen($left) > self::PHONE_LENGTH ? str_replace(' / ', '/', $left) : $left;
     }
 
     /** Asked for by whoever is the organization */

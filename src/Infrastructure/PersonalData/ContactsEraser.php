@@ -56,53 +56,91 @@ final readonly class ContactsEraser
     }
 
     /**
-     * The same for a card of an archived organization, but for the address and the telephones of the others
-     * (ContactsOfSubject::ofArchivedCard()), and only if its time is still over once its rows are
-     * held: nobody has used the organization again, written a note, added a person nor lengthened the period
-     * (contacts#37).
+     * The same for all the people of an archived organization, together or not at all (contacts#57), but for the
+     * address and the telephones of the others (ContactsOfSubject::ofArchivedCard()). Only if its time is still
+     * over once its rows are held: nobody has used the organization again, written a note, added a person nor
+     * lengthened the period (contacts#37).
      *
-     * @return ContactsChanges|null what was changed; null when the card stays
+     * With one of them left behind, nobody could tell what is theirs from what they shared with those already gone.
+     *
+     * @return list<ContactsChanges> what was changed for each who went; empty when they stay
      *
      * @throws RetentionPolicyUnavailableException
      */
-    public function eraseArchivedCard(PersonModel $person, ArchivedPeopleRetention $retention): ?ContactsChanges
+    public function eraseArchived(OrganizationModel $organization, ArchivedPeopleRetention $retention): array
     {
-        // All its people: what is theirs in the organization is told apart with everybody there
-        $people = PersonModel::query()->where('organization_id', $person->organization_id)->pluck('id')->all();
-        $rows = $this->sharing($person)->with(new HeldRows([$person->organization_id], [$person->id, ...array_values($people)]));
+        $rows = new HeldRows([$organization->id]);
 
-        return DB::transaction(function () use ($person, $retention, $rows): ?ContactsChanges {
-            $goes = false;
+        foreach ($this->peopleOf($organization) as $person) {
+            $rows = $rows->with($this->sharing($person));
+        }
 
-            $found = $this->eraseContacts(static function () use ($person, $retention, &$goes): ?ContactsOfSubject {
-                $organization = OrganizationModel::query()->find($person->organization_id);
-                $contacts = $organization instanceof OrganizationModel && $retention->isOver($organization)
-                    ? ContactsOfSubject::ofArchivedCard($person, $organization)
-                    : null;
-                $goes = $contacts?->people->isNotEmpty() ?? false;
+        while (true) {
+            // Its own transaction, or a savepoint of the caller's: either everybody or nobody
+            DB::beginTransaction();
 
-                return $contacts;
-            }, $rows);
+            try {
+                $rows->hold();
+                $organization = OrganizationModel::query()->find($organization->id);
 
-            if (! $goes || ! $found instanceof ContactsChanges) {
-                return null;
+                if (! $organization instanceof OrganizationModel || ! $retention->isOver($organization)) {
+                    DB::rollBack();
+
+                    return [];
+                }
+
+                // Told apart once, with everybody there, and taken out with the first of them
+                $ofItsPeople = $organization->details_settled ? [] : ContactsOfSubject::ofEachPersonOf($organization);
+                $needed = new HeldRows;
+                $changes = [];
+
+                foreach ($this->peopleOf($organization) as $person) {
+                    $contacts = ContactsOfSubject::ofArchivedCard($person, $organization, $ofItsPeople);
+                    $found = $this->changesFor($contacts);
+                    $needed = $needed->with($this->sharing($person))->with($this->rowsToHold($contacts, $found));
+
+                    // With one row missing nothing else is written: the rest are only looked at, for theirs
+                    if ($rows->covers($needed)) {
+                        $this->write($contacts, $found);
+                        $this->warnOfDoubtful($found);
+                        $changes[] = $found;
+                        $ofItsPeople = [];
+                    }
+                }
+
+                if ($rows->covers($needed)) {
+                    DB::commit();
+
+                    return $changes;
+                }
+
+                // As in eraseContacts(): all of them again, from the start
+                $rows = $rows->with($needed);
+                DB::rollBack();
+            } catch (Throwable $exception) {
+                DB::rollBack();
+
+                throw $exception;
             }
-
-            // With the card or not at all: whoever goes later, tonight or another night, leaves them alone
-            OrganizationModel::query()->whereKey($person->organization_id)->toBase()->update(['details_settled' => true]);
-
-            return $found;
-        });
-    }
-
-    /** Whoever is left with the same address is marked when the card goes */
-    private function sharing(PersonModel $person): HeldRows
-    {
-        return new HeldRows(people: array_values(PersonModel::query()->withAddress(ContactDetails::emailKey($person->email))->pluck('id')->all()));
+        }
     }
 
     /**
-     * @param  Closure(): (ContactsOfSubject|null)  $look  null when there is nothing to erase after all
+     * @return Collection<int, PersonModel>
+     */
+    private function peopleOf(OrganizationModel $organization): Collection
+    {
+        return PersonModel::query()->where('organization_id', $organization->id)->orderBy('id')->get();
+    }
+
+    /** The card and whoever is left with the same address, who is marked when it goes */
+    private function sharing(PersonModel $person): HeldRows
+    {
+        return new HeldRows(people: array_values([$person->id, ...PersonModel::query()->withAddress(ContactDetails::emailKey($person->email))->pluck('id')->all()]));
+    }
+
+    /**
+     * @param  Closure(): ContactsOfSubject  $look
      * @return Collection<int, PersonModel>|ContactsChanges
      */
     private function eraseContacts(Closure $look, HeldRows $rows): Collection|ContactsChanges
@@ -114,12 +152,6 @@ final readonly class ContactsEraser
             try {
                 $rows->hold();
                 $contacts = $look();
-
-                if (! $contacts instanceof ContactsOfSubject) {
-                    DB::rollBack();
-
-                    return new ContactsChanges([], [], [], []);
-                }
 
                 if ($contacts->isShared()) {
                     DB::rollBack();

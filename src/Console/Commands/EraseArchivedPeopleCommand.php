@@ -8,15 +8,16 @@ use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
+use Modules\Contacts\Domain\Exceptions\ArchivedPeopleNotErasedException;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
-use Modules\Contacts\Infrastructure\PersonalData\ContactsChanges;
 use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 use Modules\Contacts\Infrastructure\Privacy\ArchivedPeopleRetention;
 use Throwable;
 
 /**
  * Erases the people of the organizations archived for longer than «Privacidad» says (contacts#37), as
- * when one of them asks for it. The organization, its agreements and its links stay.
+ * when one of them asks for it. Those of each organization go together or not at all (contacts#57). The
+ * organization, its agreements and its links stay.
  */
 final class EraseArchivedPeopleCommand extends Command
 {
@@ -47,19 +48,18 @@ final class EraseArchivedPeopleCommand extends Command
                     continue;
                 }
 
-                foreach ($organization->people()->orderBy('id')->get() as $person) {
-                    // One that fails never stops the others
-                    try {
-                        $found = $eraser->eraseArchivedCard($person, $retention);
-                        $erased += (int) ($found instanceof ContactsChanges);
-                        $toLookAt = [...$toLookAt, ...$found->doubtfulTelephones ?? []];
-                    } catch (RetentionPolicyUnavailableException $exception) {
-                        throw $exception;
-                    } catch (Throwable $exception) {
-                        $failed++;
-                        // Never its message: that of a query holds names and addresses
-                        Log::error('Contacts: somebody of an archived organization could not be erased', ['person_id' => $person->id, 'exception' => $exception::class]);
+                // One that fails keeps all its people for another night, and never stops the others
+                try {
+                    foreach ($eraser->eraseArchived($organization, $retention) as $changes) {
+                        $erased++;
+                        $toLookAt = [...$toLookAt, ...$changes->doubtfulTelephones];
                     }
+                } catch (RetentionPolicyUnavailableException $exception) {
+                    throw $exception;
+                } catch (Throwable $exception) {
+                    $failed++;
+                    // In the page of errors, since the same may happen every night. Never the failure itself
+                    report(new ArchivedPeopleNotErasedException($organization->id, $exception));
                 }
             }
         } catch (RetentionPolicyUnavailableException) {
