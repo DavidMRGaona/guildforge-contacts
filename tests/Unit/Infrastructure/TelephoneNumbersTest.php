@@ -103,6 +103,20 @@ final class TelephoneNumbersTest extends TestCase
             yield "Andorran with a «+», as {$written}" => [$written, null, '+376 812 345'];
             yield "Andorran after another, as {$written}" => ["91 000 00 00 {$written}", '91 000 00 00', '+376 812 345'];
         }
+        // In the field without the country that the card says (contacts#55)
+        foreach (['+376 812 345', '00376 812 345', '00 376 812345', '(+376) 812 345', '+376812345'] as $card) {
+            foreach (['812 345', '812345', '81 23 45', '(812 345)', 'Marta: 812 345', 'Fax 812 345'] as $written) {
+                yield "short, as {$written}, of {$card}" => [$written, null, $card];
+            }
+
+            yield "short after another, of {$card}" => ['910 000 000 812 345', '910 000 000', $card];
+            yield "short before another, of {$card}" => ['812 345 +34 910 000 000', '+34 910 000 000', $card];
+            yield "short between others, of {$card}" => ['910 000 000 / 812 345 / 920 000 000', '910 000 000 / 920 000 000', $card];
+            yield "short and whole, of {$card}" => ['812 345 / +376 812 345', null, $card];
+        }
+        yield 'short, of seven digits' => ['910 000 000 / 581 2345', '910 000 000', '+354 581 2345'];
+        yield 'short, of eight digits' => ['20 12 20 26', null, '+45 20 12 20 26'];
+        yield 'short, with its extension' => ['812 345 ext. 12', null, '+376 812 345 ext. 12'];
         yield 'from Luxembourg' => ['910000000 / 00352 621123', '910000000', '+352 621123'];
         yield 'the noughts of the one before, with something after' => ['91 000 00 00 612 345 678 12', '91 000 00 00 12'];
 
@@ -126,6 +140,7 @@ final class TelephoneNumbersTest extends TestCase
         yield 'two of theirs' => ['612 345 678 910 000 000 600 111 222', '910 000 000', '612345678 / 600111222'];
 
         // None is theirs
+        yield 'as short, but another number' => ['812 346', '812 346', '+376 812 345'];
         yield 'nothing of theirs' => ['910 000 000  /  920000000', '910 000 000  /  920000000'];
     }
 
@@ -149,6 +164,28 @@ final class TelephoneNumbersTest extends TestCase
         $this->assertTrue($numbers->isDoubtfulIn($field));
         $this->assertSame('612 345 678', $numbers->foundIn($field));
         $this->assertNull($numbers->takeOutOf($field, withDoubtful: false));
+    }
+
+    /** One of them wrote it with its country and the other did not */
+    #[DataProvider('sharedShortNumbers')]
+    public function test_a_short_number_that_two_have_is_of_neither(string $one, string $other): void
+    {
+        foreach ([[$one, $other], [$other, $one]] as [$theirs, $others]) {
+            $numbers = TelephoneNumbers::in($theirs)->without(TelephoneNumbers::in($others));
+
+            foreach (['812 345', '+376 812 345', '376 812 345'] as $field) {
+                $this->assertSame($field, $numbers->takeOutOf($field));
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function sharedShortNumbers(): iterable
+    {
+        yield 'with its country and without it' => ['+376 812 345', '812 345'];
+        yield 'both with it' => ['+376 812 345', '00376 812345'];
+        yield 'with an unmarked one' => ['+376 812 345', '376 812 345'];
+        yield 'neither with it' => ['812345', '812 345'];
     }
 
     /**
@@ -177,6 +214,17 @@ final class TelephoneNumbersTest extends TestCase
         }
         yield 'the noughts of another, with a digit stuck to theirs' => ['92 999 90 007376 589 455', '00376589455'];
         yield 'theirs twice, one with the prefix of the other' => ['34 69 900 00 34 699 000 034', '699000034'];
+        // A short one fits in many: only next to whole numbers it is told apart (contacts#55)
+        foreach (['+376 812 345', '812 345'] as $card) {
+            foreach (['910 812 345', '910812345', '91 812 345', '1004 812 345', '812 345 12', '812 345 678', '+377 812 345', '00377 812 345', '910 000 000 ext. 812345',
+                '910 000 000 ext. 812 345', '910000000x812345', 'ext. 812345', '910 000 000 / extensión 812345'] as $written) {
+                if ($card !== '812 345' || ! str_contains($written, '377')) {
+                    yield "may be of a short one, {$card}: {$written}" => [$written, $card];
+                }
+            }
+        }
+        yield 'the end of a foreign one without its country' => ['212 555 0034 612 345 678'];
+        yield 'the end of a foreign one without its country, after another' => ['910 000 000 212 555 0034 612 345 678'];
         yield 'inside a longer one' => ['612 345 678', '345678'];
         yield 'with an extension' => ['920 910 000 000 ext. 12', '910000000 ext. 12'];
         yield 'longer than theirs' => ['612 345 6789'];

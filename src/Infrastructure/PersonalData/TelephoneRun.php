@@ -18,6 +18,9 @@ final readonly class TelephoneRun
     /** Any other country: nobody knows how long its numbers are */
     private const string FOREIGN = '/^(?!34)[1-9]\d{7,14}$/';
 
+    /** One of North America without its country, when no Spanish number begins so: «212 555 0034» */
+    private const string AMERICAN = '/^[2-4]\d{9}$/';
+
     /** Digits that are no whole number */
     private const int SHORT = 6;
 
@@ -31,8 +34,9 @@ final readonly class TelephoneRun
 
     /**
      * @param  array<int|string, string>  $theirs  the last digits of each number => every digit
+     * @param  array<int|string, string>  $short  by the same key, without its country, those that have fewer than nine digits then
      */
-    public function __construct(#[SensitiveParameter] private string $written, #[SensitiveParameter] private array $theirs)
+    public function __construct(#[SensitiveParameter] private string $written, #[SensitiveParameter] private array $theirs, #[SensitiveParameter] private array $short = [])
     {
         preg_match_all('/\d+/', $written, $groups, PREG_OFFSET_CAPTURE);
         $this->groups = $groups[0];
@@ -113,7 +117,7 @@ final readonly class TelephoneRun
                 $others = static fn (array $span): array => array_filter($reading, static fn (array $number): bool => $number[1] !== $span[1] || ! in_array($number, $theirs, true));
                 $isRead = fn (array $numbers): bool => array_any($whole, fn (array $stretch): bool => $this->isWhole($numbers, ...$stretch));
 
-                return $this->withPrefixesOfTheirOwn($from, array_values(array_filter(
+                return $this->withPrefixesOfTheirOwn($from, $to, array_values(array_filter(
                     array_intersect_key($reading, $theirs),
                     static fn (array $span): bool => ! $isRead($others($span)) && $isRead([...$others($span), $span]),
                 )));
@@ -125,7 +129,7 @@ final readonly class TelephoneRun
         $others = array_slice($strict, count($theirs));
 
         return array_values(array_filter(
-            $this->withPrefixesOfTheirOwn($from, array_values(array_filter($theirs, $likely))),
+            $this->withPrefixesOfTheirOwn($from, $to, array_values(array_filter($theirs, $likely))),
             fn (array $span): bool => ($span[0] === $from && $this->beginsWithPrefix($from)) || ! array_any(
                 $others,
                 static fn (array $number): bool => $number[0] < $span[1] && $span[0] < $number[1] && ($number[0] < $span[0] || $number[1] > $span[1]),
@@ -139,9 +143,33 @@ final readonly class TelephoneRun
      * @param  list<array{int, int}>  $spans
      * @return list<array{int, int}>
      */
-    private function withPrefixesOfTheirOwn(int $from, array $spans): array
+    private function withPrefixesOfTheirOwn(int $from, int $to, array $spans): array
     {
-        return array_values(array_filter($this->widest($spans), fn (array $span): bool => ! $this->takesEndOfAnother($from, $span)));
+        return array_values(array_filter($this->widest($spans), fn (array $span): bool => ! $this->takesEndOfAnother($from, $span) && ! $this->fitsInAnother($from, $to, $span)));
+    }
+
+    /**
+     * A short one is the end or the beginning of many others: it is only theirs when nothing but whole numbers is
+     * next to it. «91 812 345» may be one of Norway.
+     *
+     * @param  array{int, int}  $span
+     */
+    private function fitsInAnother(int $from, int $to, array $span): bool
+    {
+        [$start, $end] = $span;
+        $digits = $this->digits($start, $end);
+
+        // With a «+» or two noughts, its country says where it begins
+        if (strlen($digits) - strlen($this->prefixOf($digits)) >= TelephoneNumbers::NATIONAL_DIGITS || ($start === $from && $this->beginsWithPrefix($start))) {
+            return false;
+        }
+
+        $known = $this->spans($from, $to, $this->isKnown(...));
+        $theirs = $this->spans($from, $to, $this->isTheirs(...));
+
+        return array_any($known, static fn (array $number): bool => $number[0] !== $start && $number[0] < $end && $start < $number[1])
+            || ! $this->isWhole([...$theirs, ...$this->spans($from, $start, $this->isSpanish(...))], $from, $start)
+            || ! $this->isWhole([...$theirs, ...$known], $end, $to);
     }
 
     private function beginsWithPrefix(int $group): bool
@@ -165,9 +193,15 @@ final readonly class TelephoneRun
             return false;
         }
 
-        // When what is before are no whole numbers, one of them may begin in the middle of a group: they are stuck
-        $known = $this->spans($from, $start, fn (string $digits, bool $international, string $firstGroup): bool => $this->isSpanish($digits, $international) || $this->isForeign($digits, $international, $firstGroup));
-        $isApart = array_any(range($from, $start - 1), fn (int $first): bool => strlen($this->digits($from, $first)) <= self::SHORTEST && $this->isWhole($known, $first, $start));
+        // When what is before are no whole numbers, one of them may begin in the middle of a group: they are stuck. And
+        // nobody knows where one of another country ends
+        $known = $this->spans($from, $start, $this->isSpanish(...));
+        $isApart = array_any(range($from, $start), fn (int $first): bool => strlen($this->digits($from, $first)) <= self::SHORTEST && $this->isWhole($known, $first, $start));
+
+        // The prefix of another country is not looked at twice: next to anything else, it may be the end of it
+        if (! $isApart && preg_match('/^(?:00)?340?$/', $prefix) !== 1) {
+            return true;
+        }
 
         // All of it, its two noughts, or what is written apart: «748 793 003 4 612 345 678»
         $pieces = [$prefix, ...array_filter(
@@ -184,7 +218,11 @@ final readonly class TelephoneRun
                 $digits = $this->digits($first, $start).$piece;
                 $international = $first === 0 && $this->international;
 
-                if ($this->isSpanish($digits, $international) || $this->isForeign($digits, $international, $this->groups[$first][0])) {
+                if ($this->isKnown($digits, $international, $this->groups[$first][0])) {
+                    return true;
+                }
+
+                if (preg_match(self::AMERICAN, $digits) === 1 && ! array_any($known, static fn (array $number): bool => $number[1] > $first)) {
                     return true;
                 }
             }
@@ -203,8 +241,8 @@ final readonly class TelephoneRun
     {
         $prefixes = [];
 
-        foreach ($this->theirs as $number) {
-            $national = substr($number, -TelephoneNumbers::NATIONAL_DIGITS);
+        foreach ($this->theirs as $key => $number) {
+            $national = $this->short[$key] ?? substr($number, -TelephoneNumbers::NATIONAL_DIGITS);
 
             if (str_ends_with($digits, $national)) {
                 $prefixes[] = substr($digits, 0, -strlen($national));
@@ -297,15 +335,30 @@ final readonly class TelephoneRun
 
     private function isTheirs(string $digits, bool $international, string $firstGroup, bool $isFirst): bool
     {
-        // Any country, only where the run starts: after another number, its last digits would pass for one
-        $country = match (true) {
-            $international => '[1-9]\d{0,2}',
-            $isFirst => '00[1-9]\d{0,2}',
-            default => '',
-        };
+        if (! $international && in_array($digits, $this->short, true)) {
+            return true;
+        }
 
-        foreach ($this->theirs as $number) {
+        foreach ($this->theirs as $key => $number) {
             $national = substr($number, -TelephoneNumbers::NATIONAL_DIGITS);
+
+            // With a country that is known, no other: its last nine digits would take some of the country
+            if (isset($this->short[$key])) {
+                if (in_array($digits, [$number, "00{$number}"], true)) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            // Any country, only where the run starts: after another number, its last digits would pass for one. Before a
+            // short one, a country that exists: «00 5 812 345» is another number
+            $country = strlen($national) < TelephoneNumbers::NATIONAL_DIGITS ? TelephoneNumbers::COUNTRY : '[1-9]\d{0,2}';
+            $country = match (true) {
+                $international => $country,
+                $isFirst => "00{$country}",
+                default => '',
+            };
 
             // The same as TelephoneNumbers::pattern(), which finds it in a text
             if (preg_match('/^(?:(?:00)?'.$number.'|'.self::SPANISH.$national.'|'.$country.$national.')$/', $digits) === 1) {
@@ -327,6 +380,12 @@ final readonly class TelephoneRun
     private function isSpanish(string $digits, bool $international): bool
     {
         return preg_match('/^'.($international ? '340?' : self::SPANISH).'[5-9]\d{8}$/', $digits) === 1;
+    }
+
+    /** Somebody's for sure, by its first digits and its length */
+    private function isKnown(string $digits, bool $international, string $firstGroup): bool
+    {
+        return $this->isSpanish($digits, $international) || $this->isForeign($digits, $international, $firstGroup);
     }
 
     private function isForeign(string $digits, bool $international, string $firstGroup): bool

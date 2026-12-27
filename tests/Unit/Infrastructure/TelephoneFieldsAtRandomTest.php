@@ -35,26 +35,33 @@ final class TelephoneFieldsAtRandomTest extends TestCase
 
     private const array SEPARATORS = [' ', ' ', '  ', ' - ', '-', '.', ' – ', ' — ', ' / ', '/', ', ', '; ', "\n", ' y ', ' o ', ''];
 
+    /** The country and the number without it. Theirs are of these when the seed is of foreign cards (contacts#55) */
+    private const array FOREIGN = [['376', '812345'], ['376', '345678'], ['354', '5812345'], ['45', '20122026'], ['47', '91812345'], ['352', '621123'],
+        ['351', '912345678'], ['33', '612345678'], ['1', '2125550034'], ['44', '2079460958']];
+
     private Randomizer $random;
+
+    private bool $foreign;
 
     /** Half of the fields have nothing but spaces: the most usual, and the hardest to read */
     private bool $onlySpaces;
 
     #[DataProvider('seeds')]
-    public function test_no_digit_of_others_goes_nor_theirs_stays_without_a_word(int $seed): void
+    public function test_no_digit_of_others_goes_nor_theirs_stays_without_a_word(int $seed, bool $foreign = false): void
     {
+        $this->foreign = $foreign;
         $this->random = new Randomizer(new Mt19937($seed));
         $wrong = [];
 
         for ($tried = 0; $tried < self::FIELDS;) {
-            [$theirs, $others, $field] = $this->field();
+            [$card, $theirs, $others, $field] = $this->field();
 
             if (mb_strlen($field) > self::MAX_LENGTH) {
                 continue;
             }
 
             $tried++;
-            $numbers = TelephoneNumbers::in($theirs);
+            $numbers = TelephoneNumbers::in($card);
 
             if ($numbers->isDoubtfulIn($field)) {
                 continue;
@@ -63,11 +70,14 @@ final class TelephoneFieldsAtRandomTest extends TestCase
             $left = $numbers->takeOutOf($field);
             $digits = (string) preg_replace('/\D+/', '', (string) $left);
 
+            // The longest first: a short one may be inside
+            usort($others, static fn (string $one, string $other): int => strlen($other) <=> strlen($one));
+
             foreach ($others as $other) {
                 $at = strpos($digits, $other);
 
                 if ($at === false) {
-                    $wrong[] = "{$theirs}: «{$field}» loses digits of {$other}: «{$left}»";
+                    $wrong[] = "{$card}: «{$field}» loses digits of {$other}: «{$left}»";
 
                     continue 2;
                 }
@@ -76,40 +86,49 @@ final class TelephoneFieldsAtRandomTest extends TestCase
             }
 
             if (str_contains($digits, $theirs)) {
-                $wrong[] = "{$theirs}: «{$field}» keeps theirs: «{$left}»";
+                $wrong[] = "{$card}: «{$field}» keeps theirs: «{$left}»";
             }
         }
 
         $this->assertSame([], array_slice($wrong, 0, 10), count($wrong).' of '.self::FIELDS);
     }
 
-    /** @return iterable<string, array{int}> */
+    /** @return iterable<string, array{0: int, 1?: bool}> */
     public static function seeds(): iterable
     {
         foreach (range(1, 5) as $seed) {
             yield "seed {$seed}" => [$seed];
+            yield "seed {$seed}, of other countries" => [$seed, true];
         }
     }
 
     /**
      * Theirs among one or two of others, with a short number anywhere or none.
      *
-     * @return array{string, list<string>, string}
+     * @return array{string, string, list<string>, string} their card, their number, those of others and the field
      */
     private function field(): array
     {
         $this->onlySpaces = $this->random->getInt(0, 1) === 1;
-        $theirs = $this->number();
+        $card = $theirs = $this->number();
         $others = [];
-        $parts = [$this->written($theirs)];
+        $parts = [];
+
+        if ($this->foreign) {
+            [$country, $theirs] = $this->one(self::FOREIGN);
+            $card = $this->one(["+{$country} ", "+{$country}", "00{$country} ", "(+{$country}) ", '']).$theirs;
+            $parts[] = $this->writtenAbroad($country, $theirs);
+        } else {
+            $parts[] = $this->written($theirs);
+        }
 
         for ($count = $this->random->getInt(1, 2); $count > 0; $count--) {
             do {
-                $other = $this->number();
+                [$country, $other] = $this->foreign && $this->random->getInt(0, 2) === 0 ? $this->one(self::FOREIGN) : ['', $this->number()];
             } while ($other === $theirs);
 
             $others[] = $other;
-            $parts[] = $this->written($other);
+            $parts[] = $country === '' ? $this->written($other) : $this->writtenAbroad($country, $other);
         }
 
         for ($count = $this->random->getInt(0, 2); $count > 0; $count--) {
@@ -123,7 +142,7 @@ final class TelephoneFieldsAtRandomTest extends TestCase
             $field .= ($this->onlySpaces ? ' ' : $this->one(self::SEPARATORS)).$part;
         }
 
-        return [$theirs, $others, $field];
+        return [$card, $theirs, $others, $field];
     }
 
     private function number(): string
@@ -137,6 +156,19 @@ final class TelephoneFieldsAtRandomTest extends TestCase
         ]);
 
         return substr($number, 0, 9 - strlen($ending)).$ending;
+    }
+
+    /** With its country, or without it as there */
+    private function writtenAbroad(string $country, string $number): string
+    {
+        $groups = [$number];
+
+        if (! $this->onlySpaces || $this->random->getInt(0, 1) === 1) {
+            $first = strlen($number) % 3 === 0 ? 3 : 2;
+            $groups = [substr($number, 0, $first), ...str_split(substr($number, $first), $first)];
+        }
+
+        return $this->one(["+{$country} ", "+{$country}", "00{$country} ", "00 {$country} ", "{$country} ", '', '', '']).implode(' ', $groups);
     }
 
     private function written(string $number): string
