@@ -118,6 +118,32 @@ final class TelephoneNumbersTest extends TestCase
         yield 'short, of eight digits' => ['20 12 20 26', null, '+45 20 12 20 26'];
         yield 'short, with its extension' => ['812 345 ext. 12', null, '+376 812 345 ext. 12'];
         yield 'from Luxembourg' => ['910000000 / 00352 621123', '910000000', '+352 621123'];
+        // The nought that is dialled only from inside the country, as in Sweden or Germany (contacts#60)
+        foreach (['+46 (0)8 123 456', '+46(0)8 123456', '0046 (0) 8 123 456', '(+46) (0)8-123 456', '+46 8 123 456'] as $card) {
+            foreach (['+46 8 123 456', '+46 (0)8 123 456', '+46(0)8-123456', '0046 8123456', '8 123 456'] as $written) {
+                yield "Swedish, as {$written}, of {$card}" => [$written, null, $card];
+            }
+
+            yield "Swedish after another, of {$card}" => ['910 000 000 / +46 (0)8 123 456', '910 000 000', $card];
+        }
+        foreach (['+46 (0)8 123 456', '+46 (08) 123 456', '+46 08 123 456'] as $card) {
+            foreach (['08 123 456', '08-123456', '+46 08 123 456', '+46 8 123 456', '8 123 456'] as $written) {
+                yield "with its nought, as {$written}, of {$card}" => [$written, null, $card];
+            }
+        }
+        yield 'Italian, whose nought is dialled' => ['+39 06 123456', null, '+39 06 123 456'];
+        yield 'with an extension' => ['+46 8 123 456 ext. 12', null, '+46 (0)8 123 456 ext. 12'];
+        yield 'German' => ['+49 30 123456', null, '+49 (0)30 123456'];
+        yield 'German, only there with the nought' => ['910 000 000 / +49 (0)30 123456', '910 000 000', '+49 30 123456'];
+        yield 'British, as long as a Spanish one' => ['+44 (0)20 7946 0958', null, '+44 20 7946 0958'];
+        yield 'with a nought and short' => ['812 345', null, '+376 (0)812 345'];
+        // Two in the same card
+        foreach (['-', '–', '—'] as $dash) {
+            yield "two short ones with «{$dash}»" => ['812 345 / 850 111', null, "+376 812 345 {$dash} 850 111"];
+            yield "a Spanish one and a short one with «{$dash}»" => ['612 345 678 / 850 111 / 910 000 000', '910 000 000', "612 345 678 {$dash} 850 111"];
+            yield "two Danish ones with «{$dash}»" => ['21 33 44 55', null, "+45 20 12 20 26 {$dash} 21 33 44 55"];
+        }
+        yield 'two Spanish ones with a dash' => ['910 000 000 / 612 345 678 / 920 000 000', '920 000 000', '910 000 000 - 612 345 678'];
         yield 'the noughts of the one before, with something after' => ['91 000 00 00 612 345 678 12', '91 000 00 00 12'];
 
         // The dashes around are cut whole, not byte by byte
@@ -140,6 +166,8 @@ final class TelephoneNumbersTest extends TestCase
         yield 'two of theirs' => ['612 345 678 910 000 000 600 111 222', '910 000 000', '612345678 / 600111222'];
 
         // None is theirs
+        yield 'an extension of theirs is not a number, nor the other way round' => ['910 000 000 ext. 5812346', '910 000 000 ext. 5812346', '+354 581 2345'];
+        yield 'a whole number after «int.»' => ['910 000 000 int. 612345678', '910 000 000 int'];
         yield 'as short, but another number' => ['812 346', '812 346', '+376 812 345'];
         yield 'nothing of theirs' => ['910 000 000  /  920000000', '910 000 000  /  920000000'];
     }
@@ -166,6 +194,31 @@ final class TelephoneNumbersTest extends TestCase
         $this->assertNull($numbers->takeOutOf($field, withDoubtful: false));
     }
 
+    /** In a text there is nobody else next to it: however the nought is written, or not at all (contacts#60) */
+    #[DataProvider('textsWithTheNought')]
+    public function test_a_text_loses_it_with_the_nought_and_without_it(string $card, string $written): void
+    {
+        $text = "Llamar al {$written}.";
+
+        foreach (TelephoneNumbers::in($card)->patterns() as $pattern) {
+            $text = (string) preg_replace($pattern, '[x]', $text);
+        }
+
+        $this->assertSame('Llamar al [x].', $text);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function textsWithTheNought(): iterable
+    {
+        foreach (['+46 (0)8 123 456' => ['+46 (0)8 123 456', '+46 8 123 456', '+46 08 123 456', '0046 8 123456'],
+            '+46 8 123 456' => ['+46 (0)8 123 456', '+46 8 123 456'],
+            '+44 (0)20 7946 0958' => ['+44 (0)20 7946 0958', '+44 20 7946 0958', '+44 020 7946 0958', '4402079460958']] as $card => $texts) {
+            foreach ($texts as $written) {
+                yield "{$written}, of {$card}" => [$card, $written];
+            }
+        }
+    }
+
     /** One of them wrote it with its country and the other did not */
     #[DataProvider('sharedShortNumbers')]
     public function test_a_short_number_that_two_have_is_of_neither(string $one, string $other): void
@@ -186,6 +239,7 @@ final class TelephoneNumbersTest extends TestCase
         yield 'both with it' => ['+376 812 345', '00376 812345'];
         yield 'with an unmarked one' => ['+376 812 345', '376 812 345'];
         yield 'neither with it' => ['812345', '812 345'];
+        yield 'one with a nought' => ['+376 (0)812 345', '+376 812 345'];
     }
 
     /**
@@ -223,6 +277,18 @@ final class TelephoneNumbersTest extends TestCase
                 }
             }
         }
+        // An extension is never theirs, however long it is (contacts#60)
+        foreach (['+354 581 2345' => '5812345', '+45 20 12 20 26' => '20122026'] as $card => $extension) {
+            foreach (["910 000 000 ext. {$extension}", "910000000x{$extension}", "ext. {$extension}", "910 000 000 / extensión {$extension}"] as $written) {
+                yield "as an extension, {$card}: {$written}" => [$written, $card];
+            }
+        }
+        yield 'a Spanish one that the nought made theirs' => ['608 123 456', '+46 (0)8 123 456'];
+        yield 'as it is dialled from inside, of a card without the nought' => ['08 123 456', '+46 8 123 456'];
+        // Two in the card with nothing that says where one ends
+        yield 'two with only a space, the first' => ['812 345', '+376 812 345 850 111'];
+        yield 'two with only a space, the second' => ['910 000 000 / 850 111', '+376 812 345 850 111'];
+        yield 'two without their country' => ['850 111', '812 345 - 850 111'];
         yield 'the end of a foreign one without its country' => ['212 555 0034 612 345 678'];
         yield 'the end of a foreign one without its country, after another' => ['910 000 000 212 555 0034 612 345 678'];
         yield 'inside a longer one' => ['612 345 678', '345678'];
