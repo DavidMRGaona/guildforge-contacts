@@ -231,7 +231,7 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
 
         $note = $this->assertNobodyKnowsWhose($person);
 
-        $this->assertStringStartsWith('Hay 2 fichas de contacto con este correo. Son de personas distintas, o alguna tiene marcada', $note);
+        $this->assertStringStartsWith('Hay 2 fichas de contacto con este correo. Tienen nombres distintos, o alguna tiene marcada', $note);
         $this->assertStringContainsString('en Contactos, sin el filtro Estado', $note);
         $this->assertStringNotContainsString('Pedro', $note);
     }
@@ -256,6 +256,8 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
             foreach (['contacts::contacts.fields.email_is_shared', 'contacts::contacts.filters.status', 'contacts::contacts.navigation.contacts', 'filament.data_requests.title'] as $label) {
                 $this->assertStringContainsString(__($label), $note);
             }
+            // With the names made alike, the one no card has any more would stay in the other texts
+            $this->assertDoesNotMatchRegularExpression('/mismo nombre|same name/i', $note);
         }
     }
 
