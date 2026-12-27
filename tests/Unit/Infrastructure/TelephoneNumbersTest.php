@@ -262,6 +262,17 @@ final class TelephoneNumbersTest extends TestCase
         }
     }
 
+    /** Another card may say it among others, with nothing that tells them apart */
+    public function test_a_number_another_card_says_among_others_is_theirs_too(): void
+    {
+        $theirs = TelephoneNumbers::in('612 345 678');
+
+        foreach (['910 000 000 612 345 678', '612345678910000000', '+34 612 345 678 910 000 000', '910 000 000 - 612 345 678', '910000000 / 0034612345678'] as $others) {
+            $this->assertSame([], $theirs->without(TelephoneNumbers::in($others))->patterns(), $others);
+            $this->assertNotContains($theirs->patterns()[0], TelephoneNumbers::in($others)->without($theirs)->patterns(), $others);
+        }
+    }
+
     /** With its extension too, the digits of a card are no Spanish number */
     public function test_a_spanish_switchboard_is_not_one_of_another_country_with_its_nought(): void
     {

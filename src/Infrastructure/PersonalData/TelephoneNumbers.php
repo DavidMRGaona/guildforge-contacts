@@ -142,6 +142,7 @@ final readonly class TelephoneNumbers
 
             foreach (self::severalIn($groups[0]) as $number) {
                 $numbers[$number] = $number;
+                self::compare($forms, $known, $number, null, null);
             }
         }
 
