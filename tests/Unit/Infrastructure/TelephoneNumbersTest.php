@@ -132,7 +132,9 @@ final class TelephoneNumbersTest extends TestCase
             }
         }
         yield 'Italian, whose nought is dialled' => ['+39 06 123456', null, '+39 06 123 456'];
-        yield 'with an extension' => ['+46 8 123 456 ext. 12', null, '+46 (0)8 123 456 ext. 12'];
+        foreach (['+46 8 123 456', '+46 (0)8 123 456', '+46 08 123 456', '08 123 456', '8 123 456'] as $written) {
+            yield "with an extension, as {$written}" => ["{$written} ext. 12", null, '+46 (0)8 123 456 ext. 12'];
+        }
         yield 'German' => ['+49 30 123456', null, '+49 (0)30 123456'];
         yield 'German, only there with the nought' => ['910 000 000 / +49 (0)30 123456', '910 000 000', '+49 30 123456'];
         yield 'British, as long as a Spanish one' => ['+44 (0)20 7946 0958', null, '+44 20 7946 0958'];
@@ -210,9 +212,12 @@ final class TelephoneNumbersTest extends TestCase
     /** @return iterable<string, array{string, string}> */
     public static function textsWithTheNought(): iterable
     {
-        foreach (['+46 (0)8 123 456' => ['+46 (0)8 123 456', '+46 8 123 456', '+46 08 123 456', '0046 8 123456'],
+        foreach (['+46 (0)8 123 456' => ['+46 (0)8 123 456', '+46 8 123 456', '+46 08 123 456', '0046 8 123456', '08 123 456'],
+            '+46 (0)8 123 456 ext. 12' => ['+46 (0)8 123 456 ext. 12', '+46 8 123 456 ext. 12', '+46 08 123 456 ext. 12', '08 123 456, int. 12'],
+            '+44 (0)20 7946 0958 ext. 12' => ['+44 (0)20 7946 0958 ext. 12', '+44 020 7946 0958 ext. 12', '020 7946 0958 ext. 12'],
+            '+33 (0)6 12 34 56 78' => ['+33 (0)6 12 34 56 78', '+33 6 12 34 56 78', '06 12 34 56 78', '+33 06 12 34 56 78'],
             '+46 8 123 456' => ['+46 (0)8 123 456', '+46 8 123 456'],
-            '+44 (0)20 7946 0958' => ['+44 (0)20 7946 0958', '+44 20 7946 0958', '+44 020 7946 0958', '4402079460958']] as $card => $texts) {
+            '+44 (0)20 7946 0958' => ['+44 (0)20 7946 0958', '+44 20 7946 0958', '+44 020 7946 0958', '4402079460958', '020 7946 0958']] as $card => $texts) {
             foreach ($texts as $written) {
                 yield "{$written}, of {$card}" => [$card, $written];
             }
@@ -228,6 +233,32 @@ final class TelephoneNumbersTest extends TestCase
 
             foreach (['812 345', '+376 812 345', '376 812 345'] as $field) {
                 $this->assertSame($field, $numbers->takeOutOf($field));
+            }
+        }
+    }
+
+    /** However each card writes its nought, and with an extension too */
+    #[DataProvider('sharedNumbersWithNought')]
+    public function test_a_number_with_a_nought_that_two_have_is_of_neither(string $one, string $other, string $extension): void
+    {
+        foreach ([[$one, $other], [$other, $one]] as [$theirs, $others]) {
+            $numbers = TelephoneNumbers::in($theirs.$extension)->without(TelephoneNumbers::in($others.$extension));
+
+            foreach (['08 123 456', '8 123 456', '+46 (0)8 123 456', '+46 08 123 456', '+46 8 123 456'] as $field) {
+                $this->assertSame($field.$extension, $numbers->takeOutOf($field.$extension));
+                $this->assertFalse($numbers->isDoubtfulIn($field.$extension));
+            }
+
+            $this->assertSame([], $numbers->patterns());
+        }
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function sharedNumbersWithNought(): iterable
+    {
+        foreach (['', ' ext. 12'] as $extension) {
+            foreach ([['+46 (0)8 123 456', '+46 8 123 456'], ['+46 (0)8 123 456', '0046 08 123 456'], ['+46 (0)8 123 456', '08 123 456'], ['+46 8 123 456', '08 123 456']] as [$one, $other]) {
+                yield "{$one} and {$other}{$extension}" => [$one, $other, $extension];
             }
         }
     }
