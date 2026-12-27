@@ -482,6 +482,38 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertStringNotContainsString('699 111 222', $exported);
     }
 
+    /** The card says the country and the organization does not (contacts#55) */
+    public function test_a_short_foreign_telephone_goes_when_it_is_written_without_its_country(): void
+    {
+        $shop = $this->organization(['phone' => '910 000 000 / 812 345']);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '+376 812 345']);
+
+        $this->assertStringContainsString('"phone":"812 345"', $this->exported());
+        $erasure = $this->erase();
+
+        $this->assertSame('910 000 000', $shop->refresh()->phone);
+        $this->assertFalse($erasure->needsReview);
+    }
+
+    #[DataProvider('switchboards')]
+    public function test_a_switchboard_with_the_digits_of_a_short_foreign_telephone_stays_and_somebody_is_told(string $phone): void
+    {
+        $shop = $this->organization(['phone' => $phone]);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '+376 812 345']);
+
+        $erasure = $this->erase();
+
+        $this->assertSame($phone, $shop->refresh()->phone);
+        $this->assertTrue($erasure->needsReview);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function switchboards(): iterable
+    {
+        yield 'as the end of another' => ['910 812 345'];
+        yield 'as an extension' => ['910 000 000 ext. 812345'];
+    }
+
     public function test_telephones_that_can_be_read_otherwise_stay_and_somebody_is_told(): void
     {
         $shop = $this->organization(['phone' => '910 612 345 678']);

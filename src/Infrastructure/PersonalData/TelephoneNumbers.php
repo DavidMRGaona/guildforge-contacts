@@ -39,11 +39,16 @@ final readonly class TelephoneNumbers
 
     private const string EXTENSION = '[ \t\x{A0}]*[,;]?[ \t\x{A0}]*\(?[ \t\x{A0}]*(?:ext(?:ensi[oó]n|n)?|int(?:erno)?|x|#)[ \t\x{A0}]*[.:]?[ \t\x{A0}]*';
 
+    /** The countries, by the digits their numbers begin with: none is the beginning of another (E.164) */
+    public const string COUNTRY = '(?>[17]|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|[2-9]\d{2})';
+
     /**
      * @param  array<int|string, string>  $numbers  their last digits, to compare them => every digit
      * @param  array<string, array{string, string}>  $extensions  a key => every digit and the extension
+     * @param  array<int|string, string>  $short  by the key of the number: those of other countries, without it, that have fewer
+     *                                            than nine digits then
      */
-    private function __construct(private array $numbers, private array $extensions) {}
+    private function __construct(private array $numbers, private array $extensions, private array $short = []) {}
 
     public static function none(): self
     {
@@ -54,6 +59,7 @@ final readonly class TelephoneNumbers
     {
         $numbers = [];
         $extensions = [];
+        $short = [];
         $spacing = self::SPACING;
 
         $rest = (string) preg_replace_callback(
@@ -61,6 +67,11 @@ final readonly class TelephoneNumbers
             static function (array $match) use (&$extensions): string {
                 $digits = self::digitsOf($match[1]);
                 $extensions[substr($digits, -self::NATIONAL_DIGITS).'x'.$match[2]] = [$digits, $match[2]];
+                $local = self::shortWithoutCountry($match[1]);
+
+                if ($local !== null) {
+                    $extensions["{$local}x{$match[2]}"] = [$local, $match[2]];
+                }
 
                 return '/';
             },
@@ -78,6 +89,11 @@ final readonly class TelephoneNumbers
 
             if (strlen($digits) <= (str_starts_with($written, '+') ? self::MAX_DIGITS : self::MAX_NATIONAL_DIGITS)) {
                 $numbers[substr($digits, -self::NATIONAL_DIGITS)] = $digits;
+                $local = self::shortWithoutCountry($written);
+
+                if ($local !== null) {
+                    $short[substr($digits, -self::NATIONAL_DIGITS)] = $local;
+                }
 
                 continue;
             }
@@ -87,17 +103,38 @@ final readonly class TelephoneNumbers
             }
         }
 
-        return new self($numbers, $extensions);
+        return new self($numbers, $extensions, $short);
+    }
+
+    /**
+     * «812 345» of «+376 812 345», as it is written in its country (contacts#55). Only when the country is told apart:
+     * the first digits of any other number would pass for one. From nine digits on, the last nine already find it.
+     */
+    private static function shortWithoutCountry(#[SensitiveParameter] string $written): ?string
+    {
+        if (preg_match('/^\D*(?:\+|0\D*0)/', $written) !== 1 || preg_match('/^'.self::COUNTRY.'(\d+)$/', self::digitsOf($written), $parts) !== 1) {
+            return null;
+        }
+
+        return strlen($parts[1]) >= self::MIN_DIGITS && strlen($parts[1]) < self::NATIONAL_DIGITS ? $parts[1] : null;
     }
 
     public function with(self $more): self
     {
-        return new self($this->numbers + $more->numbers, $this->extensions + $more->extensions);
+        return new self($this->numbers + $more->numbers, $this->extensions + $more->extensions, $this->short + $more->short);
     }
 
     public function without(self $others): self
     {
-        return new self(array_diff_key($this->numbers, $others->numbers), array_diff_key($this->extensions, $others->extensions));
+        // Another card may say the same one without its country
+        $isTheirs = fn (int|string $key): bool => ! isset($others->numbers[$key]) && ! isset($others->numbers[$this->short[$key] ?? ''])
+            && ! in_array((string) $key, $others->short, true);
+
+        return new self(
+            array_filter($this->numbers, $isTheirs, ARRAY_FILTER_USE_KEY),
+            array_diff_key($this->extensions, $others->extensions),
+            array_filter(array_diff($this->short, $others->short), $isTheirs, ARRAY_FILTER_USE_KEY),
+        );
     }
 
     /**
@@ -207,7 +244,7 @@ final readonly class TelephoneNumbers
         foreach (preg_split("/[^\\d{$spacing}]+/u", $part) ?: [] as $stretch) {
             $digits = (string) preg_replace('/\D+/', '', $stretch);
 
-            if (array_any($this->numbers, static fn (string $number): bool => str_contains($digits, $national($number)))) {
+            if (array_any([...array_values($this->numbers), ...array_values($this->short)], static fn (string $number): bool => str_contains($digits, $national($number)))) {
                 return true;
             }
         }
@@ -275,7 +312,7 @@ final readonly class TelephoneNumbers
 
         foreach ($matches[0] as [$written, $start]) {
             $end = $start + strlen($written);
-            $run = new TelephoneRun($written, $this->numbers);
+            $run = new TelephoneRun($written, $this->numbers, $this->short);
             $places = $run->certain();
 
             if (preg_match('/\G'.self::EXTENSION.'(\d{1,6})(?!\d)\)?/iu', $text, $extension, 0, $end) === 1) {
@@ -291,11 +328,20 @@ final readonly class TelephoneNumbers
             }
 
             foreach ($places as [$from, $length]) {
-                $found[] = [$start + $from, $length];
+                if (! $this->isExtension($text, $start + $from, $length)) {
+                    $found[] = [$start + $from, $length];
+                }
             }
         }
 
         return $found;
+    }
+
+    /** Whether a few digits are the extension of a switchboard, like the 812345 of «910 000 000 ext. 812345» */
+    private function isExtension(#[SensitiveParameter] string $text, int $start, int $length): bool
+    {
+        return $this->countDigits(substr($text, $start, $length)) <= self::MIN_DIGITS
+            && preg_match('/(?<!\p{L})(?:'.self::EXTENSION.')$/iuD', substr($text, 0, $start)) === 1;
     }
 
     /**
