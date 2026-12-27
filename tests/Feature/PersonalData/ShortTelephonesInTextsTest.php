@@ -9,6 +9,7 @@ use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use ArrayObject;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Log\Events\MessageLogged;
@@ -187,8 +188,7 @@ final class ShortTelephonesInTextsTest extends ModuleTestCase
 
         $this->erase();
 
-        $this->assertCount(1, $logged);
-        $this->assertSame(['texts' => [$this->other->id => ['notes']]], $logged[0]->context);
+        $this->assertSame([['texts' => [$this->other->id => ['notes']]]], $this->contextsOf($logged));
     }
 
     public function test_deleting_the_card_from_the_panel_says_where_to_look_too(): void
@@ -218,7 +218,16 @@ final class ShortTelephonesInTextsTest extends ModuleTestCase
         $command->expectsOutputToContain('Organizations whose telephones or notes somebody has to look at: 1.')->assertSuccessful()->run();
 
         $this->assertDatabaseCount('contacts_people', 0);
-        $this->assertSame([['texts' => [$this->other->id => ['notes']]]], array_map(static fn (MessageLogged $message): array => $message->context, $logged->getArrayCopy()));
+        $this->assertSame([['texts' => [$this->other->id => ['notes']]]], $this->contextsOf($logged));
+    }
+
+    /**
+     * @param  ArrayObject<int, MessageLogged>  $logged
+     * @return list<array<array-key, mixed>>
+     */
+    private function contextsOf(ArrayObject $logged): array
+    {
+        return array_values(array_map(static fn (MessageLogged $message): array => $message->context, $logged->getArrayCopy()));
     }
 
     private function erase(): PersonalDataErasureDTO
@@ -226,10 +235,10 @@ final class ShortTelephonesInTextsTest extends ModuleTestCase
         return DB::transaction(static fn (): PersonalDataErasureDTO => app(PeoplePersonalDataSource::class)->eraseFor(PersonalDataSubject::forEmail(self::EMAIL)));
     }
 
-    /** @return \ArrayObject<int, MessageLogged> */
-    private function warnings(): \ArrayObject
+    /** @return ArrayObject<int, MessageLogged> */
+    private function warnings(): ArrayObject
     {
-        $logged = new \ArrayObject;
+        $logged = new ArrayObject;
         Log::listen(static function (MessageLogged $message) use ($logged): void {
             if ($message->level === 'warning') {
                 $logged->append($message);

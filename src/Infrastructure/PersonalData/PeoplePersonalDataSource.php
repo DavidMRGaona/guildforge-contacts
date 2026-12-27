@@ -159,7 +159,7 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
             return PersonalDataErasureDTO::needsReview(
                 $this->monthToAnswer(),
                 __(self::TEXTS.$reason),
-                $erased->doubtfulTexts === [] ? null : __(self::TEXTS.'doubtful_staff', ['places' => $this->eraser->placesToLookAt($erased)->describeTexts()]),
+                $erased->doubtfulTexts === [] ? null : (string) __(self::TEXTS.'doubtful_staff', ['places' => $this->eraser->placesToLookAt($erased)->describeTexts()]),
                 restErased: true,
             );
         }
