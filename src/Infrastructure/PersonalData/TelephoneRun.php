@@ -21,6 +21,9 @@ final readonly class TelephoneRun
     /** Digits that are no whole number */
     private const int SHORT = 6;
 
+    /** As 1004: with more, they may be the first digits of a number stuck to others */
+    private const int SHORTEST = 4;
+
     /** @var list<array{string, int}> the digits of each group, and where it starts */
     private array $groups;
 
@@ -99,7 +102,7 @@ final readonly class TelephoneRun
         $readings = [
             [array_filter($numbers, $likely), [[$from, $to]]],
             [$strict, [[$from, $to]]],
-            [array_filter($strict, fn (array $span): bool => $likely($span) && ! $this->takesEndOfAnother($from, $span[0])), $this->withoutAnEnd($from, $to)],
+            [array_filter($strict, fn (array $span): bool => $likely($span) && ! $this->takesEndOfAnother($from, $span)), $this->withoutAnEnd($from, $to)],
         ];
 
         foreach ($readings as [$reading, $stretches]) {
@@ -110,7 +113,7 @@ final readonly class TelephoneRun
                 $others = static fn (array $span): array => array_filter($reading, static fn (array $number): bool => $number[1] !== $span[1] || ! in_array($number, $theirs, true));
                 $isRead = fn (array $numbers): bool => array_any($whole, fn (array $stretch): bool => $this->isWhole($numbers, ...$stretch));
 
-                return $this->widest(array_values(array_filter(
+                return $this->withPrefixesOfTheirOwn($from, array_values(array_filter(
                     array_intersect_key($reading, $theirs),
                     static fn (array $span): bool => ! $isRead($others($span)) && $isRead([...$others($span), $span]),
                 )));
@@ -122,12 +125,23 @@ final readonly class TelephoneRun
         $others = array_slice($strict, count($theirs));
 
         return array_values(array_filter(
-            $this->widest(array_values(array_filter($theirs, $likely))),
-            fn (array $span): bool => ($span[0] === $from && $this->beginsWithPrefix($from)) || (! $this->takesEndOfAnother($from, $span[0]) && ! array_any(
+            $this->withPrefixesOfTheirOwn($from, array_values(array_filter($theirs, $likely))),
+            fn (array $span): bool => ($span[0] === $from && $this->beginsWithPrefix($from)) || ! array_any(
                 $others,
                 static fn (array $number): bool => $number[0] < $span[1] && $span[0] < $number[1] && ($number[0] < $span[0] || $number[1] > $span[1]),
-            )),
+            ),
         ));
+    }
+
+    /**
+     * Each with its prefix, without those whose prefix may be somebody else's.
+     *
+     * @param  list<array{int, int}>  $spans
+     * @return list<array{int, int}>
+     */
+    private function withPrefixesOfTheirOwn(int $from, array $spans): array
+    {
+        return array_values(array_filter($this->widest($spans), fn (array $span): bool => ! $this->takesEndOfAnother($from, $span)));
     }
 
     private function beginsWithPrefix(int $group): bool
@@ -135,22 +149,72 @@ final readonly class TelephoneRun
         return ($group === 0 && $this->international) || str_starts_with($this->groups[$group][0], '00');
     }
 
-    /** Whether what looks like a prefix would end the number before it: «935 55 50 0034 612 345 678», «718 55 57 34 612 345 678» */
-    private function takesEndOfAnother(int $from, int $group): bool
+    /**
+     * Whether what looks like the prefix of theirs, or its first digits, may be the end of the number before it:
+     * «935 55 50 0034 612 345 678», «061 910 000 340 612 345 678». Nobody can tell whose those digits are then.
+     *
+     * @param  array{int, int}  $span
+     */
+    private function takesEndOfAnother(int $from, array $span): bool
     {
-        if (preg_match('/^(?:00|34$)/', $this->groups[$group][0], $prefix) !== 1) {
+        [$start, $end] = $span;
+        $before = $this->digits($from, $start);
+        $theirs = $this->digits($start, $end);
+        $prefix = $before === '' ? '' : $this->prefixOf($theirs);
+
+        if ($prefix === '') {
             return false;
         }
 
-        for ($first = $group - 1, $before = ''; $first >= $from && strlen($before) < TelephoneNumbers::NATIONAL_DIGITS; $first--) {
-            $before = $this->groups[$first][0].$before;
+        // When what is before are no whole numbers, one of them may begin in the middle of a group: they are stuck
+        $known = $this->spans($from, $start, fn (string $digits, bool $international, string $firstGroup): bool => $this->isSpanish($digits, $international) || $this->isForeign($digits, $international, $firstGroup));
+        $isApart = array_any(range($from, $start - 1), fn (int $first): bool => strlen($this->digits($from, $first)) <= self::SHORTEST && $this->isWhole($known, $first, $start));
 
-            if ($this->isSpanish($before.$prefix[0], $first === 0 && $this->international)) {
+        for ($length = 1; $length <= strlen($prefix); $length++) {
+            $piece = substr($prefix, 0, $length);
+
+            // Cut there, what is left has to be a way of writing theirs. After two noughts, whatever it is: they may be
+            // the last ones of the number before
+            if ($piece !== '00' && ! $this->isTheirs(substr($theirs, $length), false, '', true)) {
+                continue;
+            }
+
+            if (! $isApart && preg_match('/[5-9]\d{8}$/', $before.$piece) === 1) {
                 return true;
+            }
+
+            for ($first = $from; $first < $start; $first++) {
+                $digits = $this->digits($first, $start).$piece;
+                $international = $first === 0 && $this->international;
+
+                if ($this->isSpanish($digits, $international) || $this->isForeign($digits, $international, $this->groups[$first][0])) {
+                    return true;
+                }
             }
         }
 
         return false;
+    }
+
+    private function digits(int $from, int $to): string
+    {
+        return implode('', array_column(array_slice($this->groups, $from, $to - $from), 0));
+    }
+
+    /** What is before the number itself */
+    private function prefixOf(string $digits): string
+    {
+        $prefixes = [];
+
+        foreach ($this->theirs as $number) {
+            $national = substr($number, -TelephoneNumbers::NATIONAL_DIGITS);
+
+            if (str_ends_with($digits, $national)) {
+                $prefixes[] = substr($digits, 0, -strlen($national));
+            }
+        }
+
+        return $prefixes === [] ? '' : max($prefixes);
     }
 
     /**

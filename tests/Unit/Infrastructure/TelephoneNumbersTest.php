@@ -106,6 +106,18 @@ final class TelephoneNumbersTest extends TestCase
         yield 'from Luxembourg' => ['910000000 / 00352 621123', '910000000', '+352 621123'];
         yield 'the noughts of the one before, with something after' => ['91 000 00 00 612 345 678 12', '91 000 00 00 12'];
 
+        // The dashes around are cut whole, not byte by byte
+        foreach (['—', '–', '―', '‑'] as $dash) {
+            yield "a short number after «{$dash}»" => ["612 345 678 {$dash} 1004", '1004'];
+            yield "a short number before «{$dash}»" => ["1004 {$dash} 612 345 678", '1004'];
+            yield "another after «{$dash}»" => ["612 345 678 {$dash} 910 000 000", '910 000 000'];
+        }
+        yield 'a word that ends like the bytes of a dash' => ['910 000 000 612 345 678 RECEPCIÓ', '910 000 000 RECEPCIÓ'];
+
+        // The digits before theirs look like a prefix, but can only be of the other
+        yield 'one ending like a long prefix' => ['910 000 340 612 345 678', '910 000 340'];
+        yield 'one ending like a long prefix, with a short number' => ['12 910 000 340 612 345 678', '12 910 000 340'];
+
         // Theirs is another kind of number
         yield 'theirs has an extension' => ['910 000 000 / 910000000 ext 12', '910 000 000', '910000000 ext. 12'];
         yield 'theirs has an extension, after another' => ['920 000 000 910 000 000 ext. 12', '920 000 000', '910000000 ext. 12'];
@@ -152,6 +164,16 @@ final class TelephoneNumbersTest extends TestCase
         yield 'a foreign one that would hold it, with its noughts apart' => ['00 351 910 612 345 678'];
         yield 'across three groups of each' => ['910 000 612 345 678 111'];
         yield 'a number of six digits, in the same groups' => ['612 345 678 910 000'];
+        yield 'the end of another that looks like a long prefix' => ['061 910 000 340 612 345 678'];
+        yield 'the end of another that looks like a country' => ['061 910 000 005 34 612 345 678'];
+        yield 'the end of another that looks like the prefix alone' => ['34 850 09 47 34 612 345 678'];
+        yield 'the noughts of another that look like an old prefix' => ['935 55 50 0034 612 345 678'];
+        yield 'the end of another, after a short number' => ['12 91 700 00 34 612 345 678'];
+        yield 'the end of another stuck to the prefix' => ['0034 611 89 75 34726859856', '726859856'];
+        yield 'the noughts of another that is stuck' => ['12926 66 60 0034 92 141 22 59', '921412259'];
+        yield 'the end of a foreign one that looks like the prefix' => ['+44 20 7946 0958 34 612 345 678'];
+        yield 'the noughts of another, with a digit stuck to theirs' => ['92 999 90 007376 589 455', '00376589455'];
+        yield 'theirs twice, one with the prefix of the other' => ['34 69 900 00 34 699 000 034', '699000034'];
         yield 'inside a longer one' => ['612 345 678', '345678'];
         yield 'with an extension' => ['920 910 000 000 ext. 12', '910000000 ext. 12'];
         yield 'longer than theirs' => ['612 345 6789'];

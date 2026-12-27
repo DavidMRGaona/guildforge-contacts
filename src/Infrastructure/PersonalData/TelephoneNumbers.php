@@ -34,6 +34,9 @@ final readonly class TelephoneNumbers
 
     private const string GAPS = ' \t\x{A0}\x{2009}\x{202F}.\-\x{2010}-\x{2015}';
 
+    /** What is left next to a number once the other one is out: characters, never their bytes */
+    private const string EDGES = " \t\u{A0}\u{2007}\u{2009}\u{202F}-\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}·";
+
     private const string EXTENSION = '[ \t\x{A0}]*[,;]?[ \t\x{A0}]*\(?[ \t\x{A0}]*(?:ext(?:ensi[oó]n|n)?|int(?:erno)?|x|#)[ \t\x{A0}]*[.:]?[ \t\x{A0}]*';
 
     /**
@@ -161,7 +164,7 @@ final readonly class TelephoneNumbers
 
             // Several with nothing between them: the others stay
             if ($this->countDigits($without) >= self::MIN_DIGITS) {
-                $left[] = trim($without, " \t-–·");
+                $left[] = mb_trim($without, self::EDGES);
 
                 continue;
             }
@@ -238,7 +241,7 @@ final readonly class TelephoneNumbers
         foreach ($stretches[0] as [$stretch, $from]) {
             if ($this->countDigits($stretch) >= self::MIN_LEFT_DIGITS
                 && array_any($places, static fn (array $place): bool => $place[0] >= $from && $place[0] < $from + strlen($stretch))) {
-                $found[] = trim((string) preg_replace('/\s+/u', ' ', $stretch), " \t-–·()");
+                $found[] = mb_trim((string) preg_replace('/\s+/u', ' ', $stretch), self::EDGES.'()');
             }
         }
 
