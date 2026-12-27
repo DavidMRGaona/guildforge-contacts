@@ -499,6 +499,9 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertSame('910 612 345 678', $shop->refresh()->phone);
         $this->assertTrue($erasure->needsReview);
         $this->assertStringContainsString('Los teléfonos de una organización', (string) $erasure->retentionReason);
+        // Erased again with the telephones as they are, nothing would tell of them: the order is said
+        $this->assertStringContainsString('Antes de repetir el borrado', (string) $erasure->retentionReason);
+        $this->assertStringContainsString('en la lista de Contactos', (string) $erasure->retentionReason);
         $warnings = implode("\n", array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
         $this->assertStringContainsString($shop->id, $warnings);
         $this->assertStringNotContainsString('345', str_replace($shop->id, '', $warnings));

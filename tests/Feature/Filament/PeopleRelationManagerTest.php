@@ -7,6 +7,9 @@ namespace Modules\Contacts\Tests\Feature\Filament;
 use App\Filament\Actions\RowDetailsAction;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Livewire\Notifications;
+use Filament\Notifications\Notification;
+use Filament\Notifications\NotificationMailbox;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -152,13 +155,17 @@ final class PeopleRelationManagerTest extends ModuleTestCase
 
         $this->manager()
             ->callAction(TestAction::make('delete')->table($marta), ['everywhere' => true, 'confirmation' => true])
-            ->assertHasNoFormErrors()
-            ->assertNotified(__('contacts::contacts.delete.person_doubtful_title'));
+            ->assertHasNoFormErrors();
 
         $this->assertModelMissing($marta);
         $this->assertSame('910 612 345 678', $this->organization->refresh()->phone);
-        $said = json_encode(session()->all(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-        $this->assertStringNotContainsString('<b>Sur', $said);
+        app(NotificationMailbox::class)->flush();
+        $notices = new Notifications;
+        $notices->mount();
+        $notices->pullNotifications();
+        $notice = $notices->notifications->sole(static fn (Notification $said): bool => $said->getTitle() === __('contacts::contacts.delete.person_doubtful_title'));
+        // Which organization, written as text
+        $this->assertStringContainsString('en los teléfonos de Tienda &lt;b&gt;Sur&lt;/b&gt; hay', (string) $notice->getBody());
     }
 
     public function test_deleting_somebody_says_nothing_of_telephones_that_can_be_told_apart(): void

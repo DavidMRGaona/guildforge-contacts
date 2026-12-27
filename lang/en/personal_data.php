@@ -43,7 +43,7 @@ return [
             'copy' => 'We cannot confirm which data is yours with this email. Write to the association to ask for your copy.',
             'erasure' => 'We cannot confirm which data is yours with this email, so nothing is changed. Write to the association so they can look into it. The date is how long they have to answer you (art. 12.3 GDPR).',
         ],
-        'doubtful_telephones' => 'The telephones of an organization have some digits that may be your number or part of others, so they stay until the association looks into it. Everything else is erased. The date is how long they have to answer you (art. 12.3 GDPR).',
+        'doubtful_telephones' => 'The telephones of an organization have some digits that may be your number or part of others, so they are not changed. Everything else is erased. Before erasing again, the association has to look at the telephones in the list of Contacts, those of archived organizations too, and take yours out by hand. The date is how long they have to answer you (art. 12.3 GDPR).',
     ],
 
     'team' => [

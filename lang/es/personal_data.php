@@ -43,7 +43,7 @@ return [
             'copy' => 'No podemos confirmar qué datos son tuyos con este email. Escribe a la asociación para pedir tu copia.',
             'erasure' => 'No podemos confirmar qué datos son tuyos con este email, así que no se cambia nada. Escribe a la asociación para que lo revise. La fecha es el plazo que tiene para responderte (art. 12.3 del RGPD).',
         ],
-        'doubtful_telephones' => 'Los teléfonos de una organización llevan unas cifras que pueden ser tu número o parte de otros, así que se quedan hasta que la asociación lo revise. Todo lo demás se borra. La fecha es el plazo que tiene para responderte (art. 12.3 del RGPD).',
+        'doubtful_telephones' => 'Los teléfonos de una organización llevan unas cifras que pueden ser tu número o parte de otros, así que no se tocan. Todo lo demás se borra. Antes de repetir el borrado, la asociación tiene que mirar los teléfonos en la lista de Contactos, también los de las organizaciones archivadas, y quitar el tuyo a mano. La fecha es el plazo que tiene para responderte (art. 12.3 del RGPD).',
     ],
 
     'team' => [
