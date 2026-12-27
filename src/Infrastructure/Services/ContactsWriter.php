@@ -71,18 +71,19 @@ final readonly class ContactsWriter
 
     /**
      * @param  bool  $everywhere  also from the history with them and from every text that names them
+     * @return list<string> the names of the organizations whose telephones somebody has to look at
      */
-    public function deletePerson(PersonModel $person, bool $everywhere): void
+    public function deletePerson(PersonModel $person, bool $everywhere): array
     {
-        DB::transaction(function () use ($person, $everywhere): void {
+        return DB::transaction(function () use ($person, $everywhere): array {
             if ($everywhere) {
-                $this->eraser->eraseCard($person);
-
-                return;
+                return $this->eraser->eraseCard($person);
             }
 
             $this->holdWithWhoeverSharesTheAddress($person);
             $person->delete();
+
+            return [];
         });
     }
 

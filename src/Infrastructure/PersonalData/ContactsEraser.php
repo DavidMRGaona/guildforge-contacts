@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Contacts\Infrastructure\Mail\AgreementMailSubject;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
@@ -32,18 +33,26 @@ final readonly class ContactsEraser
      *
      * @param  string|null  $userId  their account: what it did here is held too, for the source that
      *                               erases it later in the same transaction and could not wait its turn
-     * @return Collection<int, PersonModel>|bool the people who share the address, when nothing was
-     *                                           touched for it; otherwise whether anything was changed
+     * @return Collection<int, PersonModel>|ContactsChanges the people who share the address, when nothing was
+     *                                                      touched for it; otherwise what was changed
      */
-    public function erase(#[SensitiveParameter] string $email, ?string $userId = null): Collection|bool
+    public function erase(#[SensitiveParameter] string $email, ?string $userId = null): Collection|ContactsChanges
     {
         return $this->eraseContacts(static fn (): ContactsOfSubject => ContactsOfSubject::withAddress($email), $this->workOf($userId));
     }
 
-    /** One card, and everything that names that person elsewhere. In the caller's transaction */
-    public function eraseCard(PersonModel $person): void
+    /**
+     * One card, and everything that names that person elsewhere. In the caller's transaction.
+     *
+     * @return list<string> the names of the organizations whose telephones somebody has to look at
+     */
+    public function eraseCard(PersonModel $person): array
     {
-        $this->eraseContacts(static fn (): ContactsOfSubject => ContactsOfSubject::ofCard($person), $this->sharing($person));
+        $found = $this->eraseContacts(static fn (): ContactsOfSubject => ContactsOfSubject::ofCard($person), $this->sharing($person));
+
+        return $found instanceof ContactsChanges
+            ? array_values(OrganizationModel::query()->whereKey($found->doubtfulTelephones)->orderBy('name')->pluck('name')->map(strval(...))->all())
+            : [];
     }
 
     /**
@@ -92,9 +101,9 @@ final readonly class ContactsEraser
 
     /**
      * @param  Closure(): (ContactsOfSubject|null)  $look  null when there is nothing to erase after all
-     * @return Collection<int, PersonModel>|bool
+     * @return Collection<int, PersonModel>|ContactsChanges
      */
-    private function eraseContacts(Closure $look, HeldRows $rows): Collection|bool
+    private function eraseContacts(Closure $look, HeldRows $rows): Collection|ContactsChanges
     {
         while (true) {
             // A savepoint: going back to it lets go of what was held since
@@ -107,7 +116,7 @@ final readonly class ContactsEraser
                 if (! $contacts instanceof ContactsOfSubject) {
                     DB::rollBack();
 
-                    return false;
+                    return new ContactsChanges([], [], [], []);
                 }
 
                 if ($contacts->isShared()) {
@@ -121,9 +130,10 @@ final readonly class ContactsEraser
 
                 if ($rows->covers($needed)) {
                     $this->write($contacts, $found);
+                    $this->warnOfDoubtful($found);
                     DB::commit();
 
-                    return ! $found->isEmpty();
+                    return $found;
                 }
 
                 // Never one more on top, which would break the order: all of them again, from the start
@@ -151,6 +161,19 @@ final readonly class ContactsEraser
         $contacts->people->each(static fn (PersonModel $person): ?bool => $person->delete());
     }
 
+    /**
+     * For whoever keeps the contacts to look into, once it is done: this also runs for a preview that is rolled
+     * back. Never a number, nor whose it is.
+     */
+    private function warnOfDoubtful(ContactsChanges $found): void
+    {
+        if ($found->doubtfulTelephones !== []) {
+            DB::afterCommit(static fn () => Log::warning('Contacts: the telephones of some organizations may still hold one of an erased person, written next to others with nothing to tell them apart', [
+                'organizations' => $found->doubtfulTelephones,
+            ]));
+        }
+    }
+
     private function workOf(?string $userId): HeldRows
     {
         return $userId === null ? new HeldRows : new HeldRows(
@@ -171,11 +194,20 @@ final readonly class ContactsEraser
 
     public function changesFor(ContactsOfSubject $contacts): ContactsChanges
     {
+        $doubtful = [];
+
         return new ContactsChanges(
-            $this->look(OrganizationModel::query(), $contacts->changesOfOrganization(...)),
+            $this->look(OrganizationModel::query(), static function (OrganizationModel $organization) use ($contacts, &$doubtful): array {
+                if ($contacts->leavesDoubtfulTelephonesIn($organization)) {
+                    $doubtful[] = $organization->id;
+                }
+
+                return $contacts->changesOfOrganization($organization);
+            }),
             $this->look(PersonModel::query(), $contacts->changesOfPerson(...)),
             $this->look(AgreementModel::query(), $contacts->changesOfAgreement(...)),
             $this->look(InteractionModel::query(), $contacts->changesOfInteraction(...)),
+            $doubtful,
         );
     }
 

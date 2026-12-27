@@ -450,6 +450,7 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         yield 'first of two' => ['612345678 / 910000000', '910000000'];
         yield 'last of two' => ['910 000 000, 612345678', '910 000 000'];
         yield 'with nothing between' => ['910000000 612345678', '910000000'];
+        yield 'in groups, with nothing between' => ['910 000 000 612 345 678', '910 000 000'];
         yield 'with whose it is' => ['910000000 / 612345678 (Marta)', '910000000'];
         yield 'none of them' => ['910000000 / 920000000', '910000000 / 920000000'];
     }
@@ -469,6 +470,54 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
     public function test_the_copy_of_who_works_alone_has_no_number_of_somebody_else(): void
     {
         $this->organization(['email' => self::EMAIL, 'phone' => '910000000 / 699 111 222']);
+        $this->person($this->organization(['name' => 'Otra']), ['name' => 'Pedro Ruiz', 'phone' => '699111222']);
+
+        $exported = $this->exported();
+
+        $this->assertStringContainsString('910000000', $exported);
+        $this->assertStringNotContainsString('699 111 222', $exported);
+    }
+
+    public function test_telephones_that_can_be_read_otherwise_stay_and_somebody_is_told(): void
+    {
+        $shop = $this->organization(['phone' => '910 612 345 678']);
+        $contact = $this->person($shop, ['email' => self::EMAIL, 'phone' => '612345678']);
+        $logged = [];
+        Log::listen(function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message->message.json_encode($message->context);
+        });
+
+        $exported = $this->exported();
+        $erasure = $this->erase();
+
+        $this->assertStringNotContainsString('910 612', $exported);
+        $this->assertModelMissing($contact);
+        $this->assertSame('910 612 345 678', $shop->refresh()->phone);
+        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $erasure->outcome);
+        $this->assertStringContainsString('Los teléfonos de una organización', (string) $erasure->retentionReason);
+        $warnings = implode("\n", array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
+        $this->assertStringContainsString($shop->id, $warnings);
+        $this->assertStringNotContainsString('345', str_replace($shop->id, '', $warnings));
+    }
+
+    public function test_a_preview_that_is_rolled_back_tells_nobody_of_the_telephones(): void
+    {
+        $this->person($this->organization(['phone' => '910 612 345 678']), ['email' => self::EMAIL, 'phone' => '612345678']);
+        $logged = [];
+        Log::listen(function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message->message;
+        });
+
+        DB::beginTransaction();
+        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $this->erase()->outcome);
+        DB::rollBack();
+
+        $this->assertSame([], array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
+    }
+
+    public function test_telephones_that_may_be_of_somebody_else_are_not_handed_over_to_who_works_alone(): void
+    {
+        $this->organization(['email' => self::EMAIL, 'phone' => '910000000 / 910 699 111 222']);
         $this->person($this->organization(['name' => 'Otra']), ['name' => 'Pedro Ruiz', 'phone' => '699111222']);
 
         $exported = $this->exported();

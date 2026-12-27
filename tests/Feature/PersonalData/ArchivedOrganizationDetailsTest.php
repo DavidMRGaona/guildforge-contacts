@@ -205,6 +205,8 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
     {
         yield 'hers among others' => ['910 000 000/+34 612-345-678/699111222', '910 000 000 / 699111222'];
         yield 'hers first, with commas' => ['0034 612345678, 910000000', '910000000'];
+        yield 'with nothing between' => ['910 000 000 612 345 678', '910 000 000'];
+        yield 'may be read otherwise' => ['910 612 345 678', '910 612 345 678'];
         yield 'none is hers' => ['910000000 / 699 111 222', '910000000 / 699 111 222'];
         yield 'only hers' => ['612 34 56 78', null];
     }

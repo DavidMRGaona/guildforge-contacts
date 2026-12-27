@@ -70,7 +70,7 @@ final class ContactActions
         return self::withSecondConfirmation(
             DeleteAction::make()
                 ->using(static function (PersonModel $record, array $data, ContactsWriter $writer): bool {
-                    $writer->deletePerson($record, (bool) ($data['everywhere'] ?? false));
+                    self::askToLookAtTelephonesOf($writer->deletePerson($record, (bool) ($data['everywhere'] ?? false)));
 
                     return true;
                 }),
@@ -79,6 +79,25 @@ final class ContactActions
                 ->label(__('contacts::contacts.delete.person_everywhere'))
                 ->helperText(__('contacts::contacts.delete.person_everywhere_hint')),
         );
+    }
+
+    /**
+     * It stays until it is closed: nothing says it again.
+     *
+     * @param  list<string>  $organizations
+     */
+    private static function askToLookAtTelephonesOf(array $organizations): void
+    {
+        if ($organizations === []) {
+            return;
+        }
+
+        Notification::make()
+            ->title(__('contacts::contacts.delete.person_doubtful_title'))
+            ->body(e(__('contacts::contacts.delete.person_doubtful_body', ['organizations' => implode(', ', $organizations)])))
+            ->warning()
+            ->persistent()
+            ->send();
     }
 
     public static function deleteAgreement(): DeleteAction

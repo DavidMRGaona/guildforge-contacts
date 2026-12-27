@@ -130,10 +130,20 @@ final readonly class ContactDetails
         return $this->phones->foundIn($field);
     }
 
-    /** A telephone field without theirs */
-    public function takeOutOfTelephones(#[SensitiveParameter] string $field): ?string
+    /**
+     * A telephone field without theirs.
+     *
+     * @param  bool  $withDoubtful  false to leave out too what may be theirs or a piece of others
+     */
+    public function takeOutOfTelephones(#[SensitiveParameter] string $field, bool $withDoubtful = true): ?string
     {
-        return $this->phones->takeOutOf($field);
+        return $this->phones->takeOutOf($field, $withDoubtful);
+    }
+
+    /** Whether a telephone field has digits like theirs that may be a piece of other numbers (contacts#48) */
+    public function areDoubtfulInTelephones(#[SensitiveParameter] string $field): bool
+    {
+        return $this->phones->isDoubtfulIn($field);
     }
 
     public static function emailKey(?string $email): string

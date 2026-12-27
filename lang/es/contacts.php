@@ -157,6 +157,8 @@ return [
         'person_description' => 'Se borrará su ficha. Sus entradas del historial se quedan sin persona elegida, y los textos que la nombran no cambian, salvo que marques la primera opción.',
         'person_everywhere' => 'Borrar también sus datos del historial y de los textos',
         'person_everywhere_hint' => 'Vacía las entradas del historial en las que está elegida y quita su nombre completo, su correo y su teléfono de los demás textos. Si el correo de la organización es el suyo, también se quita, y todos los teléfonos de la organización si no hay nadie más en ella. Si es el correo general, marca antes en su ficha que lo usan varias personas. Elige esta opción si ha pedido que borréis sus datos.',
+        'person_doubtful_title' => 'Revisa los teléfonos a mano',
+        'person_doubtful_body' => 'La persona se ha borrado, pero en los teléfonos de :organizations hay unas cifras que pueden ser su número o parte de otros. No se han tocado: míralos y quita el suyo si sigue ahí.',
         'person_check' => 'Entiendo que se borrará del todo y que no se puede deshacer',
         'agreement_heading' => 'Borrar el acuerdo',
         'agreement_description' => 'Se borrará el acuerdo con sus condiciones, fechas y vínculos, y no se podrá recuperar. Si ya no está vigente, márcalo como terminado: se conserva.',

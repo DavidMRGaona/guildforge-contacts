@@ -144,4 +144,33 @@ final class PeopleRelationManagerTest extends ModuleTestCase
         $this->assertTrue($this->managerComponent()->isReadOnly());
         $this->manager()->assertTableActionHidden('delete', $person);
     }
+
+    public function test_deleting_somebody_everywhere_says_which_telephones_to_look_at(): void
+    {
+        $this->organization->update(['name' => 'Tienda <b>Sur</b>', 'phone' => '910 612 345 678']);
+        $marta = $this->organization->people()->create(['name' => 'Marta García', 'phone' => '612345678']);
+
+        $this->manager()
+            ->callAction(TestAction::make('delete')->table($marta), ['everywhere' => true, 'confirmation' => true])
+            ->assertHasNoFormErrors()
+            ->assertNotified(__('contacts::contacts.delete.person_doubtful_title'));
+
+        $this->assertModelMissing($marta);
+        $this->assertSame('910 612 345 678', $this->organization->refresh()->phone);
+        $said = json_encode(session()->all(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $this->assertStringNotContainsString('<b>Sur', $said);
+    }
+
+    public function test_deleting_somebody_says_nothing_of_telephones_that_can_be_told_apart(): void
+    {
+        $this->organization->update(['phone' => '910 000 000 612 345 678']);
+        $marta = $this->organization->people()->create(['name' => 'Marta García', 'phone' => '612345678']);
+
+        $this->manager()
+            ->callAction(TestAction::make('delete')->table($marta), ['everywhere' => true, 'confirmation' => true])
+            ->assertHasNoFormErrors()
+            ->assertNotNotified(__('contacts::contacts.delete.person_doubtful_title'));
+
+        $this->assertSame('910 000 000', $this->organization->refresh()->phone);
+    }
 }

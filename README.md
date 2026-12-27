@@ -43,6 +43,7 @@ Dos fuentes del contrato de datos personales del core (`docs/modules/personal-da
 
 - **Correo compartido** (`contacts_people.email_is_shared`, o personas con nombres distintos y el mismo correo): no se exporta ni se borra nada, se responde con un motivo neutro y queda un aviso en el registro, sin el correo. La marca se pone sola en las fichas que quedan cuando una de ellas se borra o cambia de correo, y solo la quita una persona, con la casilla.
 - **Desde el panel**, al borrar una persona se puede quitar también de su historial y de los demás textos (`ContactsEraser::eraseCard()`).
+- **Teléfonos sin nada que los separe** (`TelephoneRun`): de `910 000 000 612 345 678` se quita solo el suyo. Si las cifras se pueden leer de otra manera, como en `910 612 345 678`, el campo no se toca y hay que mirarlo a mano: quien lo pide recibe el motivo (`retainedByLaw()`, con el mes para responder), el panel avisa a quien borra, y en el registro quedan los ids de las organizaciones, nunca el número.
 - **Lo que nadie más tiene**: un nombre o un teléfono que también está en otra ficha no se busca en los textos, ni un nombre dentro de otro más largo de otra ficha.
 - Todo lo que guarda el panel pasa por `ContactsWriter`: un formulario abierto antes de un borrado no se guarda, y una cuenta anonimizada no vuelve a quedar como autora ni como responsable.
 - Si se retira un nombre del título de un acuerdo, se olvidan sus avisos, sus líneas del resumen diario y sus silencios (`AgreementMailSubject::forget()`), en la misma transacción.
