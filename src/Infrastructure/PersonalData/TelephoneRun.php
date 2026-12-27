@@ -159,8 +159,7 @@ final readonly class TelephoneRun
     {
         [$start, $end] = $span;
         $before = $this->digits($from, $start);
-        $theirs = $this->digits($start, $end);
-        $prefix = $before === '' ? '' : $this->prefixOf($theirs);
+        $prefix = $before === '' ? '' : $this->prefixOf($this->digits($start, $end));
 
         if ($prefix === '') {
             return false;
@@ -170,15 +169,13 @@ final readonly class TelephoneRun
         $known = $this->spans($from, $start, fn (string $digits, bool $international, string $firstGroup): bool => $this->isSpanish($digits, $international) || $this->isForeign($digits, $international, $firstGroup));
         $isApart = array_any(range($from, $start - 1), fn (int $first): bool => strlen($this->digits($from, $first)) <= self::SHORTEST && $this->isWhole($known, $first, $start));
 
-        for ($length = 1; $length <= strlen($prefix); $length++) {
-            $piece = substr($prefix, 0, $length);
+        // All of it, its two noughts, or what is written apart: «748 793 003 4 612 345 678»
+        $pieces = [$prefix, ...array_filter(
+            ['00', ...array_map(fn (int $group): string => $this->digits($start, $group), range($start + 1, $end))],
+            static fn (string $piece): bool => str_starts_with($prefix, $piece),
+        )];
 
-            // Cut there, what is left has to be a way of writing theirs. After two noughts, whatever it is: they may be
-            // the last ones of the number before
-            if ($piece !== '00' && ! $this->isTheirs(substr($theirs, $length), false, '', true)) {
-                continue;
-            }
-
+        foreach ($pieces as $piece) {
             if (! $isApart && preg_match('/[5-9]\d{8}$/', $before.$piece) === 1) {
                 return true;
             }
@@ -300,16 +297,18 @@ final readonly class TelephoneRun
 
     private function isTheirs(string $digits, bool $international, string $firstGroup, bool $isFirst): bool
     {
-        // «00» goes before a country: without one, in the middle of a run, it is the end of the number before
-        if (! $isFirst && preg_match('/^00[5-9]\d{8}$/', $digits) === 1) {
-            return false;
-        }
+        // Any country, only where the run starts: after another number, its last digits would pass for one
+        $country = match (true) {
+            $international => '[1-9]\d{0,2}',
+            $isFirst => '00[1-9]\d{0,2}',
+            default => '',
+        };
 
         foreach ($this->theirs as $number) {
             $national = substr($number, -TelephoneNumbers::NATIONAL_DIGITS);
 
             // The same as TelephoneNumbers::pattern(), which finds it in a text
-            if (preg_match('/^(?:(?:00)?'.$number.'|'.self::SPANISH.$national.'|'.($international ? '' : '00').'[1-9]\d{0,2}'.$national.')$/', $digits) === 1) {
+            if (preg_match('/^(?:(?:00)?'.$number.'|'.self::SPANISH.$national.'|'.$country.$national.')$/', $digits) === 1) {
                 return true;
             }
         }

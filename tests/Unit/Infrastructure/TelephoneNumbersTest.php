@@ -172,6 +172,9 @@ final class TelephoneNumbersTest extends TestCase
         yield 'the end of another stuck to the prefix' => ['0034 611 89 75 34726859856', '726859856'];
         yield 'the noughts of another that is stuck' => ['12926 66 60 0034 92 141 22 59', '921412259'];
         yield 'the end of a foreign one that looks like the prefix' => ['+44 20 7946 0958 34 612 345 678'];
+        foreach (['910 123 009 12 612 345 678', '910 123 001 2 612 345 678', '910 123 009 - 12 - 612 345 678', '620 000 0052-612 345 678', '748 793 003 4 612345678'] as $written) {
+            yield "the end of another and a short number that look like a country: {$written}" => [$written];
+        }
         yield 'the noughts of another, with a digit stuck to theirs' => ['92 999 90 007376 589 455', '00376589455'];
         yield 'theirs twice, one with the prefix of the other' => ['34 69 900 00 34 699 000 034', '699000034'];
         yield 'inside a longer one' => ['612 345 678', '345678'];
