@@ -130,10 +130,24 @@ final readonly class ContactDetails
         return $this->phones->foundIn($field);
     }
 
-    /** A telephone field without theirs */
-    public function takeOutOfTelephones(#[SensitiveParameter] string $field): ?string
+    /**
+     * A telephone field without theirs.
+     *
+     * @param  bool  $withDoubtful  false to leave out too what may be theirs or a piece of others
+     */
+    public function takeOutOfTelephones(#[SensitiveParameter] string $field, bool $withDoubtful = true): ?string
     {
-        return $this->phones->takeOutOf($field);
+        return $this->phones->takeOutOf($field, $withDoubtful);
+    }
+
+    /**
+     * The telephones of several, to look for them together.
+     *
+     * @param  list<self>  $everybody
+     */
+    public static function telephonesOfAll(array $everybody): TelephoneNumbers
+    {
+        return array_reduce($everybody, static fn (TelephoneNumbers $all, self $details): TelephoneNumbers => $all->with($details->phones), TelephoneNumbers::none());
     }
 
     public static function emailKey(?string $email): string

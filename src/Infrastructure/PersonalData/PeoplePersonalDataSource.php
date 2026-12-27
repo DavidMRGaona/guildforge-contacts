@@ -135,18 +135,23 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
             return PersonalDataErasureDTO::erased();
         }
 
-        $shared = $this->eraser->erase($email, $subject->userId());
+        $erased = $this->eraser->erase($email, $subject->userId());
 
-        if ($shared instanceof Collection) {
+        if ($erased instanceof Collection) {
             // Once it is done: this also runs for a preview that is rolled back
-            DB::afterCommit(fn () => $this->warnOfShared('erasure', $subject, $shared->count()));
+            DB::afterCommit(fn () => $this->warnOfShared('erasure', $subject, $erased->count()));
 
             // The month the association has to answer whoever asks (art. 12.3 GDPR)
             return PersonalDataErasureDTO::retainedByLaw($this->timezone->today()->modify('+1 month'), __(self::TEXTS.'shared.erasure'));
         }
 
+        if ($erased->doubtfulTelephones !== []) {
+            // Everything else is gone, but the request is not answered until somebody looks at those telephones
+            return PersonalDataErasureDTO::needsReview($this->timezone->today()->modify('+1 month'), __(self::TEXTS.'doubtful_telephones'));
+        }
+
         // The organization, its history and its agreements stay, without anything that names the person
-        return $shared ? PersonalDataErasureDTO::anonymized() : PersonalDataErasureDTO::erased();
+        return $erased->isEmpty() ? PersonalDataErasureDTO::erased() : PersonalDataErasureDTO::anonymized();
     }
 
     /** For whoever keeps the contacts to look into: never whose address it is */

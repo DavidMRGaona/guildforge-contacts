@@ -22,6 +22,7 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\AgreementModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\ContactsChanges;
 use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 use Modules\Contacts\Infrastructure\PersonalData\PeoplePersonalDataSource;
 use Modules\Contacts\Infrastructure\PersonalData\TeamPersonalDataSource;
@@ -326,7 +327,7 @@ final class ErasureRaceTest extends ModuleTestCase
 
     private function eraseArchivedMarta(): bool
     {
-        return app(ContactsEraser::class)->eraseArchivedCard(PersonModel::query()->findOrFail($this->marta), app(ArchivedPeopleRetention::class));
+        return app(ContactsEraser::class)->eraseArchivedCard(PersonModel::query()->findOrFail($this->marta), app(ArchivedPeopleRetention::class)) instanceof ContactsChanges;
     }
 
     private function email(): string

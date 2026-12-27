@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Modules\Contacts\Domain\Enums\OrganizationStatus;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
+use Modules\Contacts\Infrastructure\PersonalData\ContactsChanges;
 use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
 use Modules\Contacts\Infrastructure\Privacy\ArchivedPeopleRetention;
 use Throwable;
@@ -30,6 +31,7 @@ final class EraseArchivedPeopleCommand extends Command
         $this->startCounting();
         $erased = 0;
         $failed = 0;
+        $toLookAt = [];
 
         try {
             // Before anything: an unreadable period is told even with nobody to erase
@@ -48,7 +50,9 @@ final class EraseArchivedPeopleCommand extends Command
                 foreach ($organization->people()->orderBy('id')->get() as $person) {
                     // One that fails never stops the others
                     try {
-                        $erased += (int) $eraser->eraseArchivedCard($person, $retention);
+                        $found = $eraser->eraseArchivedCard($person, $retention);
+                        $erased += (int) ($found instanceof ContactsChanges);
+                        $toLookAt = [...$toLookAt, ...$found->doubtfulTelephones ?? []];
                     } catch (RetentionPolicyUnavailableException $exception) {
                         throw $exception;
                     } catch (Throwable $exception) {
@@ -68,6 +72,11 @@ final class EraseArchivedPeopleCommand extends Command
         }
 
         $this->components->info("People of archived organizations erased: {$erased}.");
+
+        if ($toLookAt !== []) {
+            // Which ones, in the log
+            $this->components->warn('Organizations whose telephones somebody has to look at: '.count(array_unique($toLookAt)).'.');
+        }
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }

@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Modules\Contacts\Tests\Feature\PersonalData;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Domain\PersonalData\PersonalDataErasureOutcome;
+use App\Domain\PersonalData\Requests\PersonalDataErasureProgress;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Log\Events\MessageLogged;
@@ -450,6 +454,7 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         yield 'first of two' => ['612345678 / 910000000', '910000000'];
         yield 'last of two' => ['910 000 000, 612345678', '910 000 000'];
         yield 'with nothing between' => ['910000000 612345678', '910000000'];
+        yield 'in groups, with nothing between' => ['910 000 000 612 345 678', '910 000 000'];
         yield 'with whose it is' => ['910000000 / 612345678 (Marta)', '910000000'];
         yield 'none of them' => ['910000000 / 920000000', '910000000 / 920000000'];
     }
@@ -469,6 +474,81 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
     public function test_the_copy_of_who_works_alone_has_no_number_of_somebody_else(): void
     {
         $this->organization(['email' => self::EMAIL, 'phone' => '910000000 / 699 111 222']);
+        $this->person($this->organization(['name' => 'Otra']), ['name' => 'Pedro Ruiz', 'phone' => '699111222']);
+
+        $exported = $this->exported();
+
+        $this->assertStringContainsString('910000000', $exported);
+        $this->assertStringNotContainsString('699 111 222', $exported);
+    }
+
+    public function test_telephones_that_can_be_read_otherwise_stay_and_somebody_is_told(): void
+    {
+        $shop = $this->organization(['phone' => '910 612 345 678']);
+        $contact = $this->person($shop, ['email' => self::EMAIL, 'phone' => '612345678']);
+        $logged = [];
+        Log::listen(function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message->message.json_encode($message->context);
+        });
+
+        $exported = $this->exported();
+        $erasure = $this->erase();
+
+        $this->assertStringNotContainsString('910 612', $exported);
+        $this->assertModelMissing($contact);
+        $this->assertSame('910 612 345 678', $shop->refresh()->phone);
+        $this->assertTrue($erasure->needsReview);
+        $this->assertStringContainsString('Los teléfonos de una organización', (string) $erasure->retentionReason);
+        // Erased again with the telephones as they are, nothing would tell of them: the order is said
+        $this->assertStringContainsString('Antes de repetir el borrado', (string) $erasure->retentionReason);
+        $this->assertStringContainsString('en la lista de Contactos', (string) $erasure->retentionReason);
+        $warnings = implode("\n", array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
+        $this->assertStringContainsString($shop->id, $warnings);
+        $this->assertStringNotContainsString('345', str_replace($shop->id, '', $warnings));
+    }
+
+    /** What the administration does: erase, correct the telephones by hand and erase again */
+    public function test_the_request_is_answered_once_the_telephones_are_corrected_by_hand(): void
+    {
+        $shop = $this->organization(['phone' => '910 612 345 678']);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '612345678']);
+        $admin = (string) UserModel::factory()->admin()->create()->id;
+        $requests = $this->app->make(PersonalDataRequestsInterface::class);
+        $erase = static function () use ($requests, $admin): PersonalDataErasedDTO {
+            $target = $requests->targetOfAddress($admin, self::EMAIL);
+
+            return $requests->erase($admin, $target, $requests->previewErasure($admin, $target)->acceptance());
+        };
+
+        $first = $erase();
+        $this->assertSame(['contacts.people'], array_map(static fn (PersonalDataSourceErasureDTO $kept): string => $kept->key, $first->kept));
+        $this->assertSame(PersonalDataErasureProgress::Pending, $first->progress());
+
+        $shop->refresh()->update(['phone' => '910']);
+        $second = $erase();
+        // What is left is that the first one was done, which the core writes down
+        $this->assertNotContains('contacts.people', array_map(static fn (PersonalDataSourceErasureDTO $kept): string => $kept->key, $second->kept));
+        $this->assertSame(PersonalDataErasureProgress::Complete, $second->progress());
+    }
+
+    public function test_a_preview_that_is_rolled_back_tells_nobody_of_the_telephones(): void
+    {
+        $this->person($this->organization(['phone' => '910 612 345 678']), ['email' => self::EMAIL, 'phone' => '612345678']);
+        $logged = [];
+        Log::listen(function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message->message;
+        });
+
+        DB::beginTransaction();
+        $this->assertTrue($this->erase()->needsReview);
+        DB::rollBack();
+
+        $this->assertSame([], array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
+    }
+
+    public function test_telephones_that_may_be_of_somebody_else_are_not_handed_over_to_who_works_alone(): void
+    {
+        $this->organization(['email' => self::EMAIL, 'phone' => '910000000 / 910 699 111 222']);
         $this->person($this->organization(['name' => 'Otra']), ['name' => 'Pedro Ruiz', 'phone' => '699111222']);
 
         $exported = $this->exported();

@@ -30,7 +30,7 @@ Una organización **archivada** deja de salir en la lista por defecto, pero cons
 Sus datos se borran solos cuando pasa el plazo que la administración elige en **Privacidad** (2 años si nadie lo ha cambiado). El plazo cuenta desde lo último que haya pasado: el día en que se archivó, la última anotación del historial o la última persona añadida. La página de la organización dice a partir de qué día se borrarán.
 
 - **Se borra** su ficha, el texto de las entradas del historial en las que está elegida, y su nombre completo, su correo y su teléfono de los demás textos. No se puede deshacer.
-- **Del correo y los teléfonos de esa organización** se quita solo lo que sea de una persona. Lo que tengan en su ficha dos o más personas distintas, como el teléfono de la centralita, es de la organización y se queda, igual que los demás números, aunque no quede nadie en ella.
+- **Del correo y los teléfonos de esa organización** se quita solo lo que sea de una persona. Lo que tengan en su ficha dos o más personas distintas, como el teléfono de la centralita, es de la organización y se queda, igual que los demás números, aunque no quede nadie en ella. Si no se puede saber qué cifras son suyas, no se tocan, y **el sitio no te avisa**: después de la fecha del borrado, abre la organización y mira sus teléfonos.
 - **El correo y los teléfonos de las demás organizaciones no se tocan**, aunque coincidan con los de la persona. Las que están en uso no pierden cómo contactar con ellas, y las archivadas esperan a que se cumpla su propio plazo.
 - **Se queda** la organización, con sus acuerdos y sus vínculos.
 - **Para que no pase**, desarchívala: deja de contar. Si la vuelves a archivar, empieza de cero. Una anotación o una persona nueva también vuelven a empezar la cuenta, para todas las de la organización. Cambiar una ficha que ya estaba no.
@@ -94,6 +94,7 @@ El sitio busca a la persona **por su correo**. Si tiene cuenta, solo vale el cor
 - Su ficha se elimina.
 - Las entradas del historial en las que está elegida se quedan con su día y su tipo, pero en vez del texto dicen "Texto retirado". Ya no se pueden editar, solo borrar.
 - Si el correo de la organización es el suyo, se quita. Su teléfono se quita también de los de la organización, y los demás números se quedan. Si el correo es el suyo y no hay nadie más en la organización, se quitan todos.
+- Si los teléfonos están escritos seguidos y no se puede saber cuál es el suyo, como en `910 612 345 678`, no se tocan. Si lo ha pedido la persona, la petición queda **pendiente de revisar**: mira los teléfonos en la lista de organizaciones (columna **Teléfono**, o **Ver detalles** si la pantalla es estrecha), quita el suyo a mano y, solo después, repite el borrado con su correo. Si lo repites antes de quitarlo, saldrá como borrado aunque el número siga ahí. El buscador de la lista no mira los teléfonos, y para ver las archivadas hay que quitar el filtro **Estado**. Si la borras tú desde aquí, un aviso te dice en qué organización mirar. Para que no pase, separa los teléfonos con una barra: `910 000 000 / 612 345 678`.
 - En las demás notas, entradas y acuerdos, su nombre completo, su correo y su teléfono se cambian por "[dato retirado]". El resto del texto se queda.
 - Si tenías abierta una ficha que ha cambiado por eso, no se guarda y se te avisa. Recarga la página.
 

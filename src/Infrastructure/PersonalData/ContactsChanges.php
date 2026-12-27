@@ -14,12 +14,15 @@ final readonly class ContactsChanges
      * @param  array<string, array<string, string|null>>  $people  the cards of others
      * @param  array<string, array<string, string|null>>  $agreements
      * @param  array<string, array<string, string|null>>  $interactions
+     * @param  list<string>  $doubtfulTelephones  ids of the organizations whose telephones keep digits like theirs,
+     *                                            since they may be a piece of other numbers (contacts#48)
      */
     public function __construct(
         public array $organizations,
         public array $people,
         public array $agreements,
         public array $interactions,
+        public array $doubtfulTelephones = [],
     ) {}
 
     public function isEmpty(): bool

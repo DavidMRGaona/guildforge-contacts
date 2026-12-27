@@ -6,6 +6,7 @@ namespace Modules\Contacts\Tests\Unit\Infrastructure;
 
 use Modules\Contacts\Domain\Exceptions\UnsearchableTextException;
 use Modules\Contacts\Infrastructure\PersonalData\TelephoneNumbers;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -27,5 +28,165 @@ final class TelephoneNumbersTest extends TestCase
         $this->expectException(UnsearchableTextException::class);
 
         TelephoneNumbers::in('612345678')->takeOutOf(self::UNREADABLE);
+    }
+
+    #[DataProvider('fieldsWithTheirs')]
+    public function test_only_their_digits_go_and_the_rest_stays_as_written(string $field, ?string $left, string $theirs = '612345678'): void
+    {
+        $numbers = TelephoneNumbers::in($theirs);
+
+        $this->assertSame($left, $numbers->takeOutOf($field));
+        $this->assertFalse($numbers->isDoubtfulIn($field));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string|null, 2?: string}>
+     */
+    public static function fieldsWithTheirs(): iterable
+    {
+        // Alone, however it is written
+        foreach (['612345678', '612 345 678', '612 34 56 78', '61 234 56 78', '612-345-678', '612.345.678', '(612) 345 678', '(612 345 678)',
+            '+34612345678', '+34 612 34 56 78', '(+34) 612 345 678', '+34 (612) 345 678', '+34 (0)612 345 678', '0034612345678', '0034 612 345 678',
+            '00 34 612 345 678', '34612345678', '34 612 345 678', '34 612 34 56 78', '+33 612 345 678', '612345678 (Marta)', 'Marta: 612 345 678',
+            '612 345 678 ext. 12', '612345678 12', 'Marta (de 9 a 14) 612345678'] as $written) {
+            yield "alone: {$written}" => [$written, null];
+        }
+
+        // Next to another number, with nothing but a space
+        yield 'the first example of the report' => ['910 000 000 612 345 678', '910 000 000'];
+        yield 'theirs first' => ['612 345 678 910 000 000', '910 000 000'];
+        yield 'theirs in the middle' => ['910 000 000 612 345 678 920 000 000', '910 000 000 920 000 000'];
+        yield 'twice' => ['612 345 678 910 000 000 612345678', '910 000 000'];
+        yield 'no spaces inside' => ['910000000 612345678', '910000000'];
+        yield 'other groups' => ['910 00 00 00 612 34 56 78', '910 00 00 00'];
+        yield 'groups of each kind' => ['91 000 00 00 612345678', '91 000 00 00'];
+        yield 'one ending like a prefix' => ['910 000 034 612 345 678', '910 000 034'];
+        yield 'one ending like a prefix in pairs' => ['910 00 00 34 612 345 678', '910 00 00 34'];
+        yield 'both with a prefix' => ['+34 910 000 000 +34 612 345 678', '+34 910 000 000'];
+        yield 'both with an old prefix' => ['0034 910 000 000 0034 612 345 678', '0034 910 000 000'];
+        yield 'the prefix alone' => ['34 910 000 000 34 612 345 678', '34 910 000 000'];
+        yield 'a prefix only in the other' => ['+34 910 000 000 612 345 678', '+34 910 000 000'];
+        yield 'a prefix next to the first group' => ['+34910 00 00 00 61 234 5678', '+34910 00 00 00'];
+        yield 'a foreign one before' => ['+44 20 7946 0958 612 345 678', '+44 20 7946 0958'];
+        yield 'a foreign one after' => ['612 345 678 +44 20 7946 0958', '+44 20 7946 0958'];
+        yield 'a dash between them' => ['910 000 000 - 612 345 678', '910 000 000'];
+        yield 'dashes between three' => ['910 000 000 - 612 345 678 - 920 000 000', '910 000 000 - 920 000 000'];
+        yield 'in brackets after another' => ['910 000 000 (612 345 678)', '910 000 000'];
+        yield 'before one with brackets' => ['612 345 678 (91) 000 00 00', '(91) 000 00 00'];
+        yield 'a short number of the organization' => ['1004 612 345 678', '1004'];
+        yield 'a number of six digits after' => ['612345678 910 000', '910 000'];
+        yield 'a number of six digits after a prefix' => ['+34 612 345 678 910 000', '910 000'];
+        yield 'the spaces of the others stay' => ['91  000  0000 612345678', '91  000  0000'];
+
+        // Other separators
+        yield 'a slash' => ['910 000 000/612 345 678/699111222', '910 000 000 / 699111222'];
+        yield 'a comma' => ['612345678, 910000000', '910000000'];
+        yield 'a semicolon' => ['910000000; 612345678', '910000000'];
+        yield 'a line' => ["910000000\n612 345 678", '910000000'];
+        yield 'a word' => ['910000000 o 612345678', '910000000'];
+        yield 'an extension of the other' => ['910 000 000 ext. 12 / 612 345 678', '910 000 000 ext. 12'];
+        yield 'an extension before' => ['910 000 000 ext. 12 612 345 678', '910 000 000 ext. 12'];
+
+        // Theirs twice, or with something after that would hide the second one
+        yield 'twice, with an extension of their own' => ['+34 612 345 678 612 345 678 12', null];
+        yield 'twice, with a timetable' => ['+34 612 345 678 612 34 56 78 - 10-14', '10-14'];
+        yield 'twice, with a short number of the organization' => ['0034 612 345 678 612 345 678 1004', '1004'];
+        yield 'twice, with another between them' => ['+34 612345678 24 612345678', null];
+        yield 'a digit and theirs with an old prefix' => ['7 0034 612 345 678', null];
+        yield 'theirs with the prefix alone and an extension' => ['34 61 234 56 78 12', null];
+        yield 'a short number and theirs with a prefix' => ['1004 +34 612345678', '1004'];
+        yield 'theirs with a prefix and a short number' => ['+34 612345678 1004', '1004'];
+
+        // A country whose numbers are short: with it they are no longer than a Spanish one without it
+        foreach (['00376 812 345', '00376812345', '00 376 812 345', '+376 812 345', '376 812 345'] as $written) {
+            yield "Andorran, as {$written}" => [$written, null, '00376 812 345'];
+            yield "Andorran with a «+», as {$written}" => [$written, null, '+376 812 345'];
+            yield "Andorran after another, as {$written}" => ["91 000 00 00 {$written}", '91 000 00 00', '+376 812 345'];
+        }
+        yield 'from Luxembourg' => ['910000000 / 00352 621123', '910000000', '+352 621123'];
+        yield 'the noughts of the one before, with something after' => ['91 000 00 00 612 345 678 12', '91 000 00 00 12'];
+
+        // The dashes around are cut whole, not byte by byte
+        foreach (['—', '–', '―', '‑'] as $dash) {
+            yield "a short number after «{$dash}»" => ["612 345 678 {$dash} 1004", '1004'];
+            yield "a short number before «{$dash}»" => ["1004 {$dash} 612 345 678", '1004'];
+            yield "another after «{$dash}»" => ["612 345 678 {$dash} 910 000 000", '910 000 000'];
+        }
+        yield 'a word that ends like the bytes of a dash' => ['910 000 000 612 345 678 RECEPCIÓ', '910 000 000 RECEPCIÓ'];
+
+        // The digits before theirs look like a prefix, but can only be of the other
+        yield 'one ending like a long prefix' => ['910 000 340 612 345 678', '910 000 340'];
+        yield 'one ending like a long prefix, with a short number' => ['12 910 000 340 612 345 678', '12 910 000 340'];
+
+        // Theirs is another kind of number
+        yield 'theirs has an extension' => ['910 000 000 / 910000000 ext 12', '910 000 000', '910000000 ext. 12'];
+        yield 'theirs has an extension, after another' => ['920 000 000 910 000 000 ext. 12', '920 000 000', '910000000 ext. 12'];
+        yield 'theirs is foreign' => ['910 000 000 +1 (212) 555-0123', '910 000 000', '+1 212 555 0123'];
+        yield 'theirs is foreign, with something after' => ['+1 212 555 0123 12', null, '+1 212 555 0123'];
+        yield 'two of theirs' => ['612 345 678 910 000 000 600 111 222', '910 000 000', '612345678 / 600111222'];
+
+        // None is theirs
+        yield 'nothing of theirs' => ['910 000 000  /  920000000', '910 000 000  /  920000000'];
+    }
+
+    #[DataProvider('doubtfulFields')]
+    public function test_a_field_that_can_be_read_otherwise_stays_whole_for_somebody_to_look_at(string $field, string $theirs = '612345678'): void
+    {
+        $numbers = TelephoneNumbers::in($theirs);
+
+        $this->assertSame($field, $numbers->takeOutOf($field));
+        $this->assertTrue($numbers->isDoubtfulIn($field));
+        $this->assertSame('', $numbers->foundIn($field));
+    }
+
+    /** What is told apart goes all the same, and what is left is said */
+    public function test_a_field_with_theirs_both_ways_loses_the_one_that_is_told_apart(): void
+    {
+        $numbers = TelephoneNumbers::in('612345678');
+        $field = '612 345 678 / 910 612 345 678';
+
+        $this->assertSame('910 612 345 678', $numbers->takeOutOf($field));
+        $this->assertTrue($numbers->isDoubtfulIn($field));
+        $this->assertSame('612 345 678', $numbers->foundIn($field));
+        $this->assertNull($numbers->takeOutOf($field, withDoubtful: false));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1?: string}>
+     */
+    public static function doubtfulFields(): iterable
+    {
+        yield 'the second example of the report' => ['910 612 345 678'];
+        yield 'with a prefix' => ['+34 910 612 345 678'];
+        yield 'with an old prefix' => ['0034 910 612 345 678'];
+        yield 'a foreign one that would hold it' => ['+351 910 612 345 678'];
+        yield 'across two of others' => ['910 612 345 678 000 111'];
+        yield 'a foreign one that would hold it, with its noughts apart' => ['00 351 910 612 345 678'];
+        yield 'across three groups of each' => ['910 000 612 345 678 111'];
+        yield 'a number of six digits, in the same groups' => ['612 345 678 910 000'];
+        yield 'the end of another that looks like a long prefix' => ['061 910 000 340 612 345 678'];
+        yield 'the end of another that looks like a country' => ['061 910 000 005 34 612 345 678'];
+        yield 'the end of another that looks like the prefix alone' => ['34 850 09 47 34 612 345 678'];
+        yield 'the noughts of another that look like an old prefix' => ['935 55 50 0034 612 345 678'];
+        yield 'the end of another, after a short number' => ['12 91 700 00 34 612 345 678'];
+        yield 'the end of another stuck to the prefix' => ['0034 611 89 75 34726859856', '726859856'];
+        yield 'the noughts of another that is stuck' => ['12926 66 60 0034 92 141 22 59', '921412259'];
+        yield 'the end of a foreign one that looks like the prefix' => ['+44 20 7946 0958 34 612 345 678'];
+        foreach (['910 123 009 12 612 345 678', '910 123 001 2 612 345 678', '910 123 009 - 12 - 612 345 678', '620 000 0052-612 345 678', '748 793 003 4 612345678'] as $written) {
+            yield "the end of another and a short number that look like a country: {$written}" => [$written];
+        }
+        yield 'the noughts of another, with a digit stuck to theirs' => ['92 999 90 007376 589 455', '00376589455'];
+        yield 'theirs twice, one with the prefix of the other' => ['34 69 900 00 34 699 000 034', '699000034'];
+        yield 'inside a longer one' => ['612 345 678', '345678'];
+        yield 'with an extension' => ['920 910 000 000 ext. 12', '910000000 ext. 12'];
+        yield 'longer than theirs' => ['612 345 6789'];
+        yield 'stuck to the one before' => ['910000000612345678'];
+        yield 'stuck to the one after' => ['612345678910000000'];
+        yield 'stuck to itself' => ['612345678612345678'];
+        yield 'stuck to itself, of a foreign country' => ['+376812345376812345', '+376 812 345'];
+        yield 'half stuck to the one after' => ['612 345 678910000000'];
+        yield 'with wide gaps' => ['612    345    678'];
+        yield 'stuck, with an extension' => ['920000000910000000 ext. 12', '910000000 ext. 12'];
+        yield 'next to others that are apart' => ['920000000 / 910 612 345 678 / 699111222'];
     }
 }
