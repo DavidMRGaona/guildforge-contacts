@@ -55,14 +55,18 @@ final readonly class TelephoneNumbers
      * @param  array<int|string, bool>  $possible  digits that may be theirs, since nobody can tell how the card is read
      *                                             (contacts#60): never taken out, but told. Whether they are a whole
      *                                             number, to look for them in the texts too
-     * @param  array<int|string, list<string>>  $forms  a key of any of the others => every way that same number may be
-     *                                                  written, to tell whether somebody else has it. Without one, only the key
+     * @param  array<int|string, list<string>>  $forms  a key of any of the others => what somebody else's $known says when
+     *                                                  that number is theirs too
+     * @param  list<string>  $known  each number to compare it with those of others: its last digits, and «local» with
+     *                               those dialled in its country. Those of a card without the country are said both ways,
+     *                               since it may be any: the same ones in two countries are two numbers
      * @param  array<int|string, string>  $numbers  their last digits, to compare them => every digit
-     * @param  array<string, array{string, string}>  $extensions  a key => every digit and the extension
+     * @param  array<string, array{string, string, bool}>  $extensions  a key => every digit, the extension, and whether only
+     *                                                                  all of them together are the number
      * @param  array<int|string, string>  $short  by the key of the number: those of other countries, without it, that have fewer
      *                                            than nine digits then
      */
-    private function __construct(private array $numbers, private array $extensions, private array $short = [], private array $possible = [], private array $forms = []) {}
+    private function __construct(private array $numbers, private array $extensions, private array $short = [], private array $possible = [], private array $forms = [], private array $known = []) {}
 
     public static function none(): self
     {
@@ -76,26 +80,23 @@ final readonly class TelephoneNumbers
         $short = [];
         $possible = [];
         $forms = [];
+        $known = [];
         $spacing = self::SPACING;
 
         $rest = (string) preg_replace_callback(
             "/(\\+?\\d(?:[{$spacing}]*\\d){5,})".self::EXTENSION.'('.self::EXTENSION_DIGITS.')\)?/iu',
-            static function (array $match) use (&$extensions, &$forms): string {
+            static function (array $match) use (&$extensions, &$forms, &$known): string {
                 [$written, $nought, $whole] = self::dialledFromAbroad($match[1]);
                 $digits = self::digitsOf($written);
-                $extensions[substr($digits, -self::NATIONAL_DIGITS).'x'.$match[2]] = [$digits, $match[2]];
+                $extensions[substr($digits, -self::NATIONAL_DIGITS).'x'.$match[2]] = [$digits, $match[2], false];
                 $local = self::shortWithoutCountry($written);
 
                 // The longest first: in a text, the others are inside it
                 foreach (array_filter([$whole, $nought, $local], is_string(...)) as $form) {
-                    $extensions["{$form}x{$match[2]}"] = [$form, $match[2]];
+                    $extensions["{$form}x{$match[2]}"] = [$form, $match[2], $form === $whole];
                 }
 
-                $same = array_map(static fn (string $form): string => "{$form}x{$match[2]}", self::formsOf($written, $nought));
-
-                foreach ([substr($digits, -self::NATIONAL_DIGITS), $local, $nought, $whole] as $form) {
-                    $forms["{$form}x{$match[2]}"] = $same;
-                }
+                self::compare($forms, $known, $written, $nought, $whole, "x{$match[2]}");
 
                 return '/';
             },
@@ -110,7 +111,6 @@ final readonly class TelephoneNumbers
 
             if ($nought !== null) {
                 $possible[$whole] = true;
-                $forms[$whole] = $forms[$nought] = self::formsOf($written, $nought);
 
                 if (strlen($nought) > self::NATIONAL_DIGITS) {
                     $possible[$nought] = true;
@@ -130,7 +130,7 @@ final readonly class TelephoneNumbers
 
             if (strlen($digits) <= (str_starts_with($written, '+') ? self::MAX_DIGITS : self::MAX_NATIONAL_DIGITS)) {
                 $numbers[substr($digits, -self::NATIONAL_DIGITS)] = $digits;
-                $forms[substr($digits, -self::NATIONAL_DIGITS)] = self::formsOf($written, $nought);
+                self::compare($forms, $known, $written, $nought, $whole);
                 $local = self::shortWithoutCountry($written);
 
                 if ($local !== null) {
@@ -145,26 +145,35 @@ final readonly class TelephoneNumbers
             }
         }
 
-        return new self($numbers, $extensions, $short, array_diff_key($possible, $numbers), $forms);
+        return new self($numbers, $extensions, $short, array_diff_key($possible, $numbers), $forms, $known);
     }
 
     /**
-     * Every way of writing a number to compare it with those of others: its last digits, and without its country, with the
-     * nought that is dialled there and without it.
+     * Writes down how to tell whether a number is somebody else's too, whichever way each card writes it.
      *
-     * @return list<string>
+     * @param  array<int|string, list<string>>  $forms
+     * @param  list<string>  $known
+     * @param  string  $extension  after each one, when it is only theirs with it
      */
-    private static function formsOf(#[SensitiveParameter] string $written, #[SensitiveParameter] ?string $nought): array
+    private static function compare(array &$forms, array &$known, #[SensitiveParameter] string $written, #[SensitiveParameter] ?string $nought, #[SensitiveParameter] ?string $whole, string $extension = ''): void
     {
         $digits = self::digitsOf($written);
         $last = substr($digits, -self::NATIONAL_DIGITS);
+        $local = self::shortWithoutCountry($written);
+        $hasCountry = $local !== null || $nought !== null;
+        $inside = array_unique(array_filter($hasCountry ? [$local, $nought] : [$digits, preg_replace('/^0/', '', $digits)], is_string(...)));
+        $with = static fn (string $before, array $all): array => array_map(static fn (string $form): string => "{$before}{$form}{$extension}", array_values($all));
 
-        return array_values(array_unique(array_filter([
-            $last,
-            self::shortWithoutCountry($written),
-            $nought,
-            strlen($digits) <= self::NATIONAL_DIGITS ? preg_replace('/^0/', '', $digits) : null,
-        ], is_string(...))));
+        $known = [...$known, $last.$extension, ...$with('local', $inside), ...($hasCountry ? [] : $with('', $inside))];
+
+        // With its country, only one without it may be the same
+        foreach (array_filter([$last, $whole], is_string(...)) as $key) {
+            $forms[$key.$extension] = [...$forms[$key.$extension] ?? [], $last.$extension, ...$with('', $inside), ...($hasCountry ? [] : $with('local', $inside))];
+        }
+
+        foreach (array_filter([$local, $nought], is_string(...)) as $key) {
+            $forms["local{$key}{$extension}"] = [...$forms["local{$key}{$extension}"] ?? [], $last.$extension, ...$with('', $inside), ...$with('local', $inside)];
+        }
     }
 
     /**
@@ -259,21 +268,34 @@ final readonly class TelephoneNumbers
 
     public function with(self $more): self
     {
-        return new self($this->numbers + $more->numbers, $this->extensions + $more->extensions, $this->short + $more->short, $this->possible + $more->possible, $this->forms + $more->forms);
+        $forms = $this->forms;
+
+        foreach ($more->forms as $key => $each) {
+            $forms[$key] = [...$forms[$key] ?? [], ...$each];
+        }
+
+        return new self(
+            $this->numbers + $more->numbers,
+            $this->extensions + $more->extensions,
+            $this->short + $more->short,
+            $this->possible + $more->possible,
+            $forms,
+            [...$this->known, ...$more->known],
+        );
     }
 
     public function without(self $others): self
     {
-        // Another card may write the same one in another way
-        $written = array_flip([...array_map(strval(...), array_keys($others->numbers)), ...array_map(strval(...), array_keys($others->extensions)), ...array_merge(...array_values($others->forms))]);
-        $isTheirs = fn (int|string $key): bool => array_intersect_key(array_flip($this->forms[$key] ?? [(string) $key]), $written) === [];
+        $known = array_flip($others->known);
+        $isTheirs = fn (int|string $key): bool => array_intersect_key($known, array_flip($this->forms["local{$key}"] ?? $this->forms[$key] ?? [(string) $key])) === [];
 
         return new self(
             array_filter($this->numbers, $isTheirs, ARRAY_FILTER_USE_KEY),
             array_filter($this->extensions, $isTheirs, ARRAY_FILTER_USE_KEY),
-            array_filter($this->short, $isTheirs, ARRAY_FILTER_USE_KEY),
+            array_filter($this->short, $isTheirs),
             array_filter(array_diff_key($this->possible, $others->possible), $isTheirs, ARRAY_FILTER_USE_KEY),
             $this->forms,
+            $this->known,
         );
     }
 
@@ -287,8 +309,8 @@ final readonly class TelephoneNumbers
     {
         $patterns = [];
 
-        foreach ($this->extensions as [$digits, $extension]) {
-            $patterns[] = '/'.$this->pattern($digits).self::EXTENSION.$extension.'(?!\d)\)?/iu';
+        foreach ($this->extensions as [$digits, $extension, $isWhole]) {
+            $patterns[] = '/'.($isWhole ? $this->exactPattern($digits) : $this->pattern($digits)).self::EXTENSION.$extension.'(?!\d)\)?/iu';
         }
 
         foreach ($this->numbers as $digits) {
@@ -296,7 +318,7 @@ final readonly class TelephoneNumbers
         }
 
         foreach (array_keys(array_filter($this->possible)) as $digits) {
-            $patterns[] = '/(?<!\d)(?:\+|00)?'.implode('['.self::SPACING.']{0,3}', str_split((string) $digits)).'(?!\d)/u';
+            $patterns[] = '/'.$this->exactPattern((string) $digits).'(?!\d)/u';
         }
 
         return $patterns;
@@ -399,7 +421,7 @@ final readonly class TelephoneNumbers
 
         return array_any($switchboards, fn (array $written): bool => array_any(
             $this->extensions,
-            static fn (array $theirs): bool => $theirs[1] === $written[2]
+            static fn (array $theirs): bool => ! $theirs[2] && $theirs[1] === $written[2]
                 && str_ends_with((string) preg_replace('/\D+/', '', $written[1]), $national($theirs[0])),
         ));
     }
@@ -466,7 +488,7 @@ final readonly class TelephoneNumbers
             if (preg_match('/\G'.self::EXTENSION.'('.self::EXTENSION_DIGITS.')\)?/iu', $text, $extension, 0, $end) === 1) {
                 $switchboard = new TelephoneRun($written, array_column(array_filter(
                     $this->extensions,
-                    static fn (array $theirs): bool => $theirs[1] === $extension[1],
+                    static fn (array $theirs): bool => ! $theirs[2] && $theirs[1] === $extension[1],
                 ), 0));
 
                 if ($run->endsWithTheirs() || $switchboard->endsWithTheirs()) {
@@ -527,6 +549,12 @@ final readonly class TelephoneNumbers
     private static function digitsOf(string $written): string
     {
         return (string) preg_replace('/^00/', '', (string) preg_replace('/\D+/', '', $written));
+    }
+
+    /** All those digits, and never only the last ones */
+    private function exactPattern(string $digits): string
+    {
+        return '(?<!\d)(?:\+|00)?'.implode('['.self::SPACING.']{0,3}', str_split($digits));
     }
 
     private function pattern(string $digits): string

@@ -237,6 +237,44 @@ final class TelephoneNumbersTest extends TestCase
         }
     }
 
+    /** The same digits in two countries are two numbers, and without the country nobody knows whose */
+    public function test_the_same_digits_in_another_country_are_somebody_else_s(): void
+    {
+        foreach (['', ' ext. 12'] as $extension) {
+            foreach ([['+376 812 345', '+377 812 345', '812 345'], ['+46 (0)8 123 456', '+47 (0)8 123 456', '08 123 456']] as [$theirs, $others, $local]) {
+                $numbers = TelephoneNumbers::in($theirs.$extension)->without(TelephoneNumbers::in($others.$extension));
+
+                $this->assertNull($numbers->takeOutOf($theirs.$extension));
+                $this->assertSame($others.$extension, $numbers->takeOutOf($others.$extension));
+                $this->assertSame($local.$extension, $numbers->takeOutOf($local.$extension));
+            }
+        }
+    }
+
+    /** Two cards of the same person, or one that says it twice, in either order */
+    public function test_a_number_somebody_writes_in_two_ways_is_compared_by_both(): void
+    {
+        foreach ([['46 8 123 456', '+46 8 123 456'], ['+46 8 123 456', '46 8 123 456']] as [$first, $second]) {
+            foreach ([TelephoneNumbers::in($first)->with(TelephoneNumbers::in($second)), TelephoneNumbers::in("{$first} / {$second}")] as $theirs) {
+                $this->assertSame([], $theirs->without(TelephoneNumbers::in('8 123 456'))->patterns());
+                $this->assertSame([], TelephoneNumbers::in('8 123 456')->without($theirs)->patterns());
+            }
+        }
+    }
+
+    /** With its extension too, the digits of a card are no Spanish number */
+    public function test_a_spanish_switchboard_is_not_one_of_another_country_with_its_nought(): void
+    {
+        $text = 'Llamar al 608 123 456 ext. 12';
+        $numbers = TelephoneNumbers::in('+46 (0)8 123 456 ext. 12');
+
+        foreach ($numbers->patterns() as $pattern) {
+            $this->assertDoesNotMatchRegularExpression($pattern, $text);
+        }
+
+        $this->assertSame('608 123 456 ext. 12', $numbers->takeOutOf('608 123 456 ext. 12'));
+    }
+
     /** However each card writes its nought, and with an extension too */
     #[DataProvider('sharedNumbersWithNought')]
     public function test_a_number_with_a_nought_that_two_have_is_of_neither(string $one, string $other, string $extension): void
