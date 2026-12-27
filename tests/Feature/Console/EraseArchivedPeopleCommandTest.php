@@ -13,12 +13,14 @@ use App\Domain\Privacy\ValueObjects\RetentionPeriod;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\PendingCommand;
 use Mockery;
 use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
 use Modules\Contacts\Console\Commands\EraseArchivedPeopleCommand;
+use Modules\Contacts\Domain\Exceptions\ArchivedPeopleNotErasedException;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\InteractionModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
@@ -29,7 +31,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Privacy\FakeRetentionPolicy;
+use Tests\Support\SystemErrors\InteractsWithSystemErrors;
 use Tests\Support\Time\UsesUtcStorage;
+use Throwable;
 
 /**
  * The people of an archived organization go once the period of «Privacidad» is over, never before
@@ -37,6 +41,7 @@ use Tests\Support\Time\UsesUtcStorage;
  */
 final class EraseArchivedPeopleCommandTest extends ModuleTestCase
 {
+    use InteractsWithSystemErrors;
     use UsesUtcStorage;
 
     protected ?string $moduleName = 'contacts';
@@ -289,7 +294,7 @@ final class EraseArchivedPeopleCommandTest extends ModuleTestCase
         $this->eraseArchived()->assertFailed()->run();
 
         $this->assertDatabaseCount('contacts_people', 2);
-        // Before anything, for the organization and holding the first card
+        // Before anything, for the organization and holding its cards
         $this->assertSame(3, $reads);
     }
 
@@ -320,25 +325,76 @@ final class EraseArchivedPeopleCommandTest extends ModuleTestCase
         $this->assertSame('marta@example.test', $card->refresh()->email);
     }
 
-    public function test_one_that_fails_is_told_by_its_id_and_does_not_stop_the_rest(): void
+    /** All its people stay for another night, and those of the others go (contacts#57) */
+    public function test_an_organization_that_fails_loses_nobody_and_does_not_stop_the_others(): void
     {
         $luis = $this->shop->people()->create(['name' => 'Luis Gómez']);
+        $others = [$this->anotherShop('Antes'), $this->anotherShop('Después')];
         $this->archiveOn('2027-03-03 12:00');
+        foreach ($others as $other) {
+            app(OrganizationArchiveServiceInterface::class)->archive($other);
+        }
         $this->travelToDisplay('2029-03-04 03:30');
+        $this->failingWithMarta();
+
+        $this->eraseArchived()->expectsOutputToContain('People of archived organizations erased: 2.')->assertFailed()->run();
+
+        $this->assertEqualsCanonicalizing([$this->marta->id, $luis->id], PersonModel::query()->pluck('id')->all());
+        $this->assertSame('Marta está de baja', InteractionModel::query()->firstOrFail()->body);
+        $this->assertSame('Preguntar a Marta García', $this->shop->refresh()->notes);
+    }
+
+    /** One that fails every night delays all its people: whoever runs the site sees it, and never whose it is (contacts#57) */
+    public function test_an_organization_that_fails_is_in_the_page_of_errors_without_anybody_s_data(): void
+    {
+        $this->useOwnSystemErrorsDatabase();
+        $this->archiveOn('2027-03-03 12:00');
+        $this->failingWithMarta();
+        $logged = [];
+        Log::listen(static function (MessageLogged $message) use (&$logged): void {
+            $logged[] = $message;
+        });
+
+        foreach (['2029-03-04 03:30', '2029-03-05 03:30'] as $night) {
+            $this->travelToDisplay($night);
+            $this->eraseArchived()->assertFailed()->run();
+        }
+
+        $errors = $this->recordedSystemErrors();
+        $this->assertCount(1, $errors);
+        $this->assertSame(ArchivedPeopleNotErasedException::class, $errors[0]['exception_class']);
+        $this->assertSame('contacts', $errors[0]['module']);
+        $this->assertSame(2, (int) $errors[0]['occurrences']);
+
+        $told = array_values(array_filter($logged, static fn (MessageLogged $message): bool => $message->level === 'error'));
+        $this->assertCount(2, $told);
+        $this->assertSame($this->shop->id, $told[0]->context['organization_id']);
+        $this->assertSame(RuntimeException::class, $told[0]->context['cause']);
+
+        $everything = json_encode($errors, JSON_THROW_ON_ERROR).implode("\n", array_map(
+            static fn (MessageLogged $message): string => $message->message.print_r(array_map(static fn (mixed $value): string => $value instanceof Throwable ? (string) $value : json_encode($value, JSON_THROW_ON_ERROR), $message->context), true),
+            $logged,
+        ));
+        foreach (['Marta', 'García', 'marta@example.test', '612345678', '612 345 678', $this->marta->id] as $hers) {
+            $this->assertStringNotContainsString($hers, $everything);
+        }
+    }
+
+    private function failingWithMarta(): void
+    {
         PersonModel::deleting(function (PersonModel $person): void {
             if ($person->id === $this->marta->id) {
-                throw new RuntimeException('Marta García marta@example.test');
+                throw new RuntimeException("Marta García marta@example.test 612345678 {$person->id}");
             }
         });
-        $log = Log::spy();
+    }
 
-        $this->eraseArchived()->assertFailed()->run();
+    private function anotherShop(string $name): OrganizationModel
+    {
+        $shop = OrganizationModel::query()->create(['name' => $name, 'type' => 'shop']);
+        $shop->people()->create(['name' => "Persona de {$name}"]);
 
-        $this->assertModelExists($this->marta);
-        $this->assertModelMissing($luis);
-        $this->assertSame('Marta está de baja', InteractionModel::query()->firstOrFail()->body);
-        $log->shouldHaveReceived('error')->once()->with(Mockery::type('string'), ['person_id' => $this->marta->id, 'exception' => RuntimeException::class]);
-        $log->shouldHaveReceived('info')->once()->with(Mockery::type('string'), ['people' => 1]);
+        return $shop;
     }
 
     private function eraseArchived(): PendingCommand
