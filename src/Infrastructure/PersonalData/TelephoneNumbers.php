@@ -109,7 +109,7 @@ final readonly class TelephoneNumbers
         foreach (array_merge(...array_map(self::apart(...), $written)) as $written) {
             [$written, $nought, $whole] = self::dialledFromAbroad($written);
 
-            if ($nought !== null) {
+            if ($nought !== null && $whole !== null) {
                 $possible[$whole] = true;
 
                 if (strlen($nought) > self::NATIONAL_DIGITS) {
