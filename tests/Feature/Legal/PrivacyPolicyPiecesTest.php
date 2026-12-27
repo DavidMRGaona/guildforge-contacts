@@ -44,7 +44,7 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
     {
         $said = $this->policyPieces()->retention[0]->text;
         $this->assertStringContainsString('durante '.RetentionLabel::ArchivedContacts->token().' desde que se archiva', $said);
-        $this->assertStringContainsString('Después se borran esas personas y lo hablado con ellas, y se quitan de las demás notas su nombre completo, su correo y su teléfono, salvo los que también consten en otra ficha de contacto.', $said);
+        $this->assertStringContainsString('Después se borran esas personas y lo hablado con ellas, y se quitan de las demás notas su nombre completo, su correo y su teléfono, salvo los que también consten en otra ficha de contacto y los números que no se distingan con seguridad de otras cifras.', $said);
         $this->assertStringContainsString('La organización y sus acuerdos se conservan.', $said);
 
         $this->app->make(Kernel::class)->registerCommand($this->app->make(EraseArchivedPeopleCommand::class));

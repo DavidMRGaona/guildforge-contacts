@@ -247,6 +247,25 @@ final readonly class ContactsOfSubject
     }
 
     /**
+     * Whether what is left in the texts of a row may still be their telephone, for somebody to look at them (contacts#59).
+     * Not in what goes with them: their entries, and in an archived organization those of all its people.
+     */
+    public function leavesDoubtfulTextsIn(AgreementModel|InteractionModel|OrganizationModel|PersonModel $row): bool
+    {
+        [$texts, $goes] = match (true) {
+            $row instanceof OrganizationModel => [[$row->notes], false],
+            $row instanceof PersonModel => [[$row->role, $row->notes], $this->people->contains('id', $row->id) || $row->organization_id === $this->archivedOrganizationId],
+            $row instanceof AgreementModel => [[$row->title, $row->conditions], false],
+            $row instanceof InteractionModel => [[$row->body], $row->person_id !== null && ($this->people->contains('id', $row->person_id) || $row->organization_id === $this->archivedOrganizationId)],
+        };
+
+        return ! $goes && array_any(
+            array_filter($texts, filled(...)),
+            fn (string $text): bool => $this->theirs->mayBeWrittenIn($text) && $this->theirs->mayBeWrittenIn($this->theirs->hideIn($text, '|')),
+        );
+    }
+
+    /**
      * @param  array<string, string|null>  $texts
      * @return array<string, string>
      */

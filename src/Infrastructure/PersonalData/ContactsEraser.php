@@ -43,16 +43,29 @@ final readonly class ContactsEraser
 
     /**
      * One card, and everything that names that person elsewhere. In the caller's transaction.
-     *
-     * @return list<string> the names of the organizations whose telephones somebody has to look at
      */
-    public function eraseCard(PersonModel $person): array
+    public function eraseCard(PersonModel $person): PlacesToLookAt
     {
         $found = $this->eraseContacts(static fn (): ContactsOfSubject => ContactsOfSubject::ofCard($person), $this->sharing($person));
 
-        return $found instanceof ContactsChanges
-            ? array_values(OrganizationModel::query()->whereKey($found->doubtfulTelephones)->orderBy('name')->pluck('name')->map(strval(...))->all())
-            : [];
+        return $found instanceof ContactsChanges ? $this->placesToLookAt($found) : new PlacesToLookAt;
+    }
+
+    /** By the names of the organizations, in order, for whoever has to look there */
+    public function placesToLookAt(ContactsChanges $changes): PlacesToLookAt
+    {
+        $names = OrganizationModel::query()
+            ->whereKey([...$changes->doubtfulTelephones, ...array_keys($changes->doubtfulTexts)])
+            ->orderBy('name')
+            ->pluck('name', 'id');
+        $texts = [];
+
+        foreach ($names->intersectByKeys($changes->doubtfulTexts) as $id => $name) {
+            // Two with the same name are said once
+            $texts[$name] = array_values(array_unique([...$texts[$name] ?? [], ...$changes->doubtfulTexts[$id]]));
+        }
+
+        return new PlacesToLookAt(array_values($names->only($changes->doubtfulTelephones)->all()), $texts);
     }
 
     /**
@@ -206,6 +219,12 @@ final readonly class ContactsEraser
                 'organizations' => $found->doubtfulTelephones,
             ]));
         }
+
+        if ($found->doubtfulTexts !== []) {
+            DB::afterCommit(static fn () => Log::warning('Contacts: some texts may still hold the telephone of an erased person, written without its country, or anything else with the same digits', [
+                'texts' => $found->doubtfulTexts,
+            ]));
+        }
     }
 
     private function workOf(?string $userId): HeldRows
@@ -229,20 +248,39 @@ final readonly class ContactsEraser
     public function changesFor(ContactsOfSubject $contacts): ContactsChanges
     {
         $doubtful = [];
+        $texts = [];
+        $look = static function (string $place, string $organizationId, AgreementModel|InteractionModel|OrganizationModel|PersonModel $row) use ($contacts, &$texts): void {
+            if (! in_array($place, $texts[$organizationId] ?? [], true) && $contacts->leavesDoubtfulTextsIn($row)) {
+                $texts[$organizationId][] = $place;
+            }
+        };
 
-        return new ContactsChanges(
-            $this->look(OrganizationModel::query(), static function (OrganizationModel $organization) use ($contacts, &$doubtful): array {
-                if ($contacts->leavesDoubtfulTelephonesIn($organization)) {
-                    $doubtful[] = $organization->id;
-                }
+        $organizations = $this->look(OrganizationModel::query(), static function (OrganizationModel $organization) use ($contacts, $look, &$doubtful): array {
+            if ($contacts->leavesDoubtfulTelephonesIn($organization)) {
+                $doubtful[] = $organization->id;
+            }
 
-                return $contacts->changesOfOrganization($organization);
-            }),
-            $this->look(PersonModel::query(), $contacts->changesOfPerson(...)),
-            $this->look(AgreementModel::query(), $contacts->changesOfAgreement(...)),
-            $this->look(InteractionModel::query(), $contacts->changesOfInteraction(...)),
-            $doubtful,
-        );
+            $look('notes', $organization->id, $organization);
+
+            return $contacts->changesOfOrganization($organization);
+        });
+        $people = $this->look(PersonModel::query(), static function (PersonModel $person) use ($contacts, $look): array {
+            $look('people', $person->organization_id, $person);
+
+            return $contacts->changesOfPerson($person);
+        });
+        $agreements = $this->look(AgreementModel::query(), static function (AgreementModel $agreement) use ($contacts, $look): array {
+            $look('agreements', $agreement->organization_id, $agreement);
+
+            return $contacts->changesOfAgreement($agreement);
+        });
+        $interactions = $this->look(InteractionModel::query(), static function (InteractionModel $interaction) use ($contacts, $look): array {
+            $look('history', $interaction->organization_id, $interaction);
+
+            return $contacts->changesOfInteraction($interaction);
+        });
+
+        return new ContactsChanges($organizations, $people, $agreements, $interactions, $doubtful, $texts);
     }
 
     /**

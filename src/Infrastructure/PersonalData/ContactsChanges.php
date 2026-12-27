@@ -16,6 +16,8 @@ final readonly class ContactsChanges
      * @param  array<string, array<string, string|null>>  $interactions
      * @param  list<string>  $doubtfulTelephones  ids of the organizations whose telephones keep digits like theirs,
      *                                            since they may be a piece of other numbers (contacts#48)
+     * @param  array<string, list<string>>  $doubtfulTexts  id of the organization => which of its texts keep digits that
+     *                                                      may be their telephone without its country (contacts#59)
      */
     public function __construct(
         public array $organizations,
@@ -23,6 +25,7 @@ final readonly class ContactsChanges
         public array $agreements,
         public array $interactions,
         public array $doubtfulTelephones = [],
+        public array $doubtfulTexts = [],
     ) {}
 
     public function isEmpty(): bool

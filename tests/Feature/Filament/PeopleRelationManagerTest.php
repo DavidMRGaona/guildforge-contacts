@@ -168,6 +168,26 @@ final class PeopleRelationManagerTest extends ModuleTestCase
         $this->assertStringContainsString('en los teléfonos de Tienda &lt;b&gt;Sur&lt;/b&gt; hay', (string) $notice->getBody());
     }
 
+    public function test_deleting_somebody_everywhere_says_which_notes_to_look_at(): void
+    {
+        $this->organization->update(['name' => 'Tienda <b>Sur</b>', 'notes' => 'Llamar al 812 345']);
+        $marta = $this->organization->people()->create(['name' => 'Marta García', 'phone' => '+376 812 345']);
+
+        $this->manager()
+            ->callAction(TestAction::make('delete')->table($marta), ['everywhere' => true, 'confirmation' => true])
+            ->assertHasNoFormErrors();
+
+        $this->assertModelMissing($marta);
+        $this->assertSame('Llamar al 812 345', $this->organization->refresh()->notes);
+        app(NotificationMailbox::class)->flush();
+        $notices = new Notifications;
+        $notices->mount();
+        $notices->pullNotifications();
+        $notice = $notices->notifications->sole(static fn (Notification $said): bool => $said->getTitle() === 'Revisa las notas a mano');
+        $this->assertStringContainsString('en Tienda &lt;b&gt;Sur&lt;/b&gt; (notas). No se han tocado', (string) $notice->getBody());
+        $this->assertStringNotContainsString('812', (string) $notice->getBody());
+    }
+
     public function test_deleting_somebody_says_nothing_of_telephones_that_can_be_told_apart(): void
     {
         $this->organization->update(['phone' => '910 000 000 612 345 678']);

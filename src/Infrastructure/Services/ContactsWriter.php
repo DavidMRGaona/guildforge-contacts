@@ -15,6 +15,7 @@ use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationMode
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
 use Modules\Contacts\Infrastructure\PersonalData\ContactDetails;
 use Modules\Contacts\Infrastructure\PersonalData\ContactsEraser;
+use Modules\Contacts\Infrastructure\PersonalData\PlacesToLookAt;
 
 /**
  * Saves what the panel's forms write without bringing back what an erasure took away while they were
@@ -71,11 +72,10 @@ final readonly class ContactsWriter
 
     /**
      * @param  bool  $everywhere  also from the history with them and from every text that names them
-     * @return list<string> the names of the organizations whose telephones somebody has to look at
      */
-    public function deletePerson(PersonModel $person, bool $everywhere): array
+    public function deletePerson(PersonModel $person, bool $everywhere): PlacesToLookAt
     {
-        return DB::transaction(function () use ($person, $everywhere): array {
+        return DB::transaction(function () use ($person, $everywhere): PlacesToLookAt {
             if ($everywhere) {
                 return $this->eraser->eraseCard($person);
             }
@@ -83,7 +83,7 @@ final readonly class ContactsWriter
             $this->holdWithWhoeverSharesTheAddress($person);
             $person->delete();
 
-            return [];
+            return new PlacesToLookAt;
         });
     }
 

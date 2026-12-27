@@ -294,7 +294,7 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
             }
         });
 
-        $this->eraseAfter('2029-03-04', says: 'Organizations whose telephones somebody has to look at: 2.');
+        $this->eraseAfter('2029-03-04', says: 'Organizations whose telephones or notes somebody has to look at: 2.');
 
         $this->assertDatabaseCount('contacts_people', 0);
         $this->assertSame(['910 612 345 678', '910000000612345678', '910 000 000'], [$doubtful[0]->refresh()->phone, $doubtful[1]->refresh()->phone, $clear->refresh()->phone]);

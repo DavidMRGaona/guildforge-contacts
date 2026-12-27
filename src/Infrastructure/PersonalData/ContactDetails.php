@@ -140,6 +140,12 @@ final readonly class ContactDetails
         return $this->phones->takeOutOf($field, $withDoubtful);
     }
 
+    /** Whether a text may hold their telephone without its country, though nobody can tell (TelephoneNumbers::mayBeWrittenIn()) */
+    public function mayBeWrittenIn(#[SensitiveParameter] string $text): bool
+    {
+        return $this->phones->mayBeWrittenIn($text);
+    }
+
     /**
      * The telephones of several, to look for them together.
      *

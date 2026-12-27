@@ -147,9 +147,21 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
             return PersonalDataErasureDTO::needsReview($this->monthToAnswer(), __(self::TEXTS.'shared.erasure'), $this->noteOfShared($erased->count()));
         }
 
-        if ($erased->doubtfulTelephones !== []) {
+        $reason = match (true) {
+            $erased->doubtfulTelephones !== [] && $erased->doubtfulTexts !== [] => 'doubtful_both',
+            $erased->doubtfulTelephones !== [] => 'doubtful_telephones',
+            $erased->doubtfulTexts !== [] => 'doubtful_texts',
+            default => null,
+        };
+
+        if ($reason !== null) {
             // Their number is known from their cards, which are gone by now: something was always erased
-            return PersonalDataErasureDTO::needsReview($this->monthToAnswer(), __(self::TEXTS.'doubtful_telephones'), restErased: true);
+            return PersonalDataErasureDTO::needsReview(
+                $this->monthToAnswer(),
+                __(self::TEXTS.$reason),
+                $erased->doubtfulTexts === [] ? null : __(self::TEXTS.'doubtful_staff', ['places' => $this->eraser->placesToLookAt($erased)->describeTexts()]),
+                restErased: true,
+            );
         }
 
         // The organization, its history and its agreements stay, without anything that names the person
