@@ -123,10 +123,8 @@ final readonly class TelephoneNumbers
     {
         $found = [];
 
-        foreach ($this->runsOf($field) as [$places]) {
-            foreach ($places as [$start, $length]) {
-                $found[] = trim(substr($field, $start, $length));
-            }
+        foreach ($this->placesIn($field) as [$start, $length]) {
+            $found[] = trim(substr($field, $start, $length));
         }
 
         return implode(' / ', $found);
@@ -144,20 +142,9 @@ final readonly class TelephoneNumbers
         $changed = false;
 
         foreach ($this->partsOf($field) as $part) {
-            $places = [];
-            $besides = [];
-            $doubtful = false;
+            $places = $this->placesIn($part);
 
-            foreach ($this->runsOf($part) as [$ofRun, $isDoubtful, $start, $length]) {
-                $places = [...$places, ...$ofRun];
-                $doubtful = $doubtful || $isDoubtful;
-
-                if ($ofRun !== []) {
-                    $besides[] = trim($this->cut(substr($part, 0, $start + $length), $ofRun, $start), " \t-–·()");
-                }
-            }
-
-            if ($doubtful && ! $withDoubtful) {
+            if (! $withDoubtful && $this->isDoubtfulPart($part, $places)) {
                 $changed = true;
 
                 continue;
@@ -173,14 +160,14 @@ final readonly class TelephoneNumbers
             $without = $this->cut($part, $places);
 
             // Several with nothing between them: the others stay
-            if (self::countDigits($without) >= self::MIN_DIGITS) {
+            if ($this->countDigits($without) >= self::MIN_DIGITS) {
                 $left[] = trim($without, " \t-–·");
 
                 continue;
             }
 
             // A short one with only a space between them is not theirs either
-            $left = [...$left, ...array_filter($besides, static fn (string $number): bool => self::countDigits($number) >= self::MIN_LEFT_DIGITS)];
+            $left = [...$left, ...$this->shortOnesNextTo($part, $places)];
         }
 
         if (! $changed) {
@@ -196,15 +183,66 @@ final readonly class TelephoneNumbers
      */
     public function isDoubtfulIn(#[SensitiveParameter] string $field): bool
     {
-        foreach ($this->partsOf($field) as $part) {
-            foreach ($this->runsOf($part) as [, $isDoubtful]) {
-                if ($isDoubtful) {
-                    return true;
-                }
+        return array_any($this->partsOf($field), fn (string $part): bool => $this->isDoubtfulPart($part, $this->placesIn($part)));
+    }
+
+    /**
+     * Whether their digits, one after another, are still there once what is told apart is out: a piece of other
+     * numbers, or stuck to them.
+     *
+     * @param  list<array{int, int}>  $places
+     */
+    private function isDoubtfulPart(#[SensitiveParameter] string $part, array $places): bool
+    {
+        foreach ($places as [$start, $length]) {
+            $part = substr_replace($part, str_repeat('|', $length), $start, $length);
+        }
+
+        $spacing = self::SPACING;
+        $national = static fn (string $digits): string => substr($digits, -self::NATIONAL_DIGITS);
+
+        foreach (preg_split("/[^\\d{$spacing}]+/u", $part) ?: [] as $stretch) {
+            $digits = (string) preg_replace('/\D+/', '', $stretch);
+
+            if (array_any($this->numbers, static fn (string $number): bool => str_contains($digits, $national($number)))) {
+                return true;
             }
         }
 
-        return false;
+        preg_match_all("/(\\d[\\d{$spacing}]*?)".self::EXTENSION.'(\d{1,6})(?!\d)/iu', $part, $switchboards, PREG_SET_ORDER);
+
+        return array_any($switchboards, fn (array $written): bool => array_any(
+            $this->extensions,
+            static fn (array $theirs): bool => $theirs[1] === $written[2]
+                && str_ends_with((string) preg_replace('/\D+/', '', $written[1]), $national($theirs[0])),
+        ));
+    }
+
+    /**
+     * Short numbers with nothing but spaces between them and theirs. What else is written there is about theirs.
+     *
+     * @param  list<array{int, int}>  $places
+     * @return list<string>
+     */
+    private function shortOnesNextTo(#[SensitiveParameter] string $part, array $places): array
+    {
+        $spacing = self::SPACING;
+
+        foreach ($places as [$start, $length]) {
+            $part = substr_replace($part, str_repeat(' ', $length), $start, $length);
+        }
+
+        preg_match_all("/[\\d+{$spacing}]+/u", $part, $stretches, PREG_OFFSET_CAPTURE);
+        $found = [];
+
+        foreach ($stretches[0] as [$stretch, $from]) {
+            if ($this->countDigits($stretch) >= self::MIN_LEFT_DIGITS
+                && array_any($places, static fn (array $place): bool => $place[0] >= $from && $place[0] < $from + strlen($stretch))) {
+                $found[] = trim((string) preg_replace('/\s+/u', ' ', $stretch), " \t-–·()");
+            }
+        }
+
+        return $found;
     }
 
     /**
@@ -218,12 +256,11 @@ final readonly class TelephoneNumbers
     }
 
     /**
-     * Every run of digits of a text with one of these numbers, or something like it.
+     * Where these numbers are in a text, first byte and length, for sure (TelephoneRun). In order.
      *
-     * @return list<array{list<array{int, int}>, bool, int, int}> where these are (first byte and length),
-     *                                                            whether any is doubtful, and where the run is
+     * @return list<array{int, int}>
      */
-    private function runsOf(#[SensitiveParameter] string $text): array
+    private function placesIn(#[SensitiveParameter] string $text): array
     {
         $spacing = self::SPACING;
 
@@ -231,54 +268,42 @@ final readonly class TelephoneNumbers
             throw UnsearchableTextException::make();
         }
 
-        $runs = [];
+        $found = [];
 
         foreach ($matches[0] as [$written, $start]) {
             $end = $start + strlen($written);
             $run = new TelephoneRun($written, $this->numbers);
             $places = $run->certain();
-            $isDoubtful = $run->isDoubtful();
 
             if (preg_match('/\G'.self::EXTENSION.'(\d{1,6})(?!\d)\)?/iu', $text, $extension, 0, $end) === 1) {
                 $switchboard = new TelephoneRun($written, array_column(array_filter(
                     $this->extensions,
                     static fn (array $theirs): bool => $theirs[1] === $extension[1],
                 ), 0));
-                $isDoubtful = $isDoubtful || ($switchboard->isDoubtful() && ! $switchboard->endsWithTheirs());
-
-                if ($switchboard->endsWithTheirs()) {
-                    $places = [...array_slice($places, 0, $run->endsWithTheirs() ? -1 : null), ...array_slice($switchboard->certain(), -1)];
-                }
 
                 if ($run->endsWithTheirs() || $switchboard->endsWithTheirs()) {
-                    $last = array_pop($places)[0] ?? 0;
-                    $places[] = [$last, $end + strlen($extension[0]) - $start - $last];
+                    $last = $run->endsWithTheirs() ? array_pop($places) : array_last($switchboard->certain());
+                    $places[] = [$last[0] ?? 0, $end + strlen($extension[0]) - $start - ($last[0] ?? 0)];
                 }
             }
 
-            if ($places !== [] || $isDoubtful) {
-                $runs[] = [
-                    array_map(static fn (array $place): array => [$start + $place[0], $place[1]], $places),
-                    $isDoubtful,
-                    $start,
-                    strlen($written),
-                ];
+            foreach ($places as [$from, $length]) {
+                $found[] = [$start + $from, $length];
             }
         }
 
-        return $runs;
+        return $found;
     }
 
     /**
      * A text without some of its pieces, and with only one of the gaps that each had around.
      *
      * @param  list<array{int, int}>  $places  first byte and length of each, in order
-     * @param  int  $from  what is before is left out
      */
-    private function cut(#[SensitiveParameter] string $text, array $places, int $from = 0): string
+    private function cut(#[SensitiveParameter] string $text, array $places): string
     {
         foreach (array_reverse($places) as [$start, $length]) {
-            $before = substr($text, $from, $start - $from);
+            $before = substr($text, 0, $start);
             $after = substr($text, $start + $length);
 
             if (str_ends_with($before, '(') && str_starts_with($after, ')')) {
@@ -291,13 +316,13 @@ final readonly class TelephoneNumbers
             $before = substr($before, 0, strlen($before) - strlen($gapBefore[0] ?? ''));
             $after = substr($after, strlen($gapAfter[0] ?? ''));
             $gap = in_array('', [$before, $after], true) ? '' : (($gapBefore[0] ?? '') ?: ($gapAfter[0] ?? '') ?: ' ');
-            $text = substr($text, 0, $from).$before.$gap.$after;
+            $text = $before.$gap.$after;
         }
 
-        return substr($text, $from);
+        return $text;
     }
 
-    private static function countDigits(#[SensitiveParameter] string $text): int
+    private function countDigits(#[SensitiveParameter] string $text): int
     {
         return strlen((string) preg_replace('/\D+/', '', $text));
     }

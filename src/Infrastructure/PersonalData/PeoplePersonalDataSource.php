@@ -146,8 +146,8 @@ final readonly class PeoplePersonalDataSource implements PersonalDataSourceInter
         }
 
         if ($erased->doubtfulTelephones !== []) {
-            // Everything else is gone: only those telephones wait for somebody to look at them
-            return PersonalDataErasureDTO::retainedByLaw($this->timezone->today()->modify('+1 month'), __(self::TEXTS.'doubtful_telephones'));
+            // Everything else is gone, but the request is not answered until somebody looks at those telephones
+            return PersonalDataErasureDTO::needsReview($this->timezone->today()->modify('+1 month'), __(self::TEXTS.'doubtful_telephones'));
         }
 
         // The organization, its history and its agreements stay, without anything that names the person

@@ -9,7 +9,9 @@ use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\PendingCommand;
 use Modules\Contacts\Application\Services\OrganizationArchiveServiceInterface;
 use Modules\Contacts\Console\Commands\EraseArchivedPeopleCommand;
@@ -206,7 +208,6 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
         yield 'hers among others' => ['910 000 000/+34 612-345-678/699111222', '910 000 000 / 699111222'];
         yield 'hers first, with commas' => ['0034 612345678, 910000000', '910000000'];
         yield 'with nothing between' => ['910 000 000 612 345 678', '910 000 000'];
-        yield 'may be read otherwise' => ['910 612 345 678', '910 612 345 678'];
         yield 'none is hers' => ['910000000 / 699 111 222', '910000000 / 699 111 222'];
         yield 'only hers' => ['612 34 56 78', null];
     }
@@ -221,6 +222,58 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
         $this->eraseAfter('2029-03-04');
 
         $this->assertSame([null, $left], $this->details($shop));
+    }
+
+    /** Nobody asked for it, so only the run says it */
+    public function test_telephones_that_may_be_read_otherwise_stay_and_the_run_says_how_many_to_look_at(): void
+    {
+        $doubtful = [$this->organization('Tienda', '910 612 345 678'), $this->organization('Otra', '910000000612345678')];
+        $clear = $this->organization('Clara', '910 000 000 612 345 678');
+
+        foreach ([...$doubtful, $clear] as $organization) {
+            $this->marta($organization);
+            $this->archive($organization);
+        }
+
+        $logged = [];
+        Log::listen(static function (MessageLogged $message) use (&$logged): void {
+            if ($message->level === 'warning' && is_array($message->context['organizations'] ?? null)) {
+                $logged = [...$logged, ...$message->context['organizations']];
+            }
+        });
+
+        $this->eraseAfter('2029-03-04', says: 'Organizations whose telephones somebody has to look at: 2.');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame(['910 612 345 678', '910000000612345678', '910 000 000'], [$doubtful[0]->refresh()->phone, $doubtful[1]->refresh()->phone, $clear->refresh()->phone]);
+        $this->assertEqualsCanonicalizing([$doubtful[0]->id, $doubtful[1]->id], $logged);
+    }
+
+    /** One after another, the first would find the second's in the way and stay */
+    #[DataProvider('orders')]
+    public function test_what_goes_does_not_depend_on_who_goes_first(string $first, string $second): void
+    {
+        $shop = $this->organization('Tienda', '+34 612 345 678 699 111 222 12/910000000');
+
+        foreach ([$first, $second] as $index => $phone) {
+            $person = $shop->people()->make(['name' => "Persona Número {$index}", 'phone' => $phone]);
+            // The cards go in the order of their ids
+            $person->setAttribute('id', "00000000-0000-7000-8000-00000000000{$index}");
+            $person->save();
+        }
+
+        $this->archive($shop);
+        $this->eraseAfter('2029-03-04');
+
+        $this->assertDatabaseCount('contacts_people', 0);
+        $this->assertSame('910000000', $shop->refresh()->phone);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function orders(): iterable
+    {
+        yield 'one way' => ['612345678', '699111222'];
+        yield 'the other' => ['699111222', '612345678'];
     }
 
     /**
@@ -273,11 +326,12 @@ final class ArchivedOrganizationDetailsTest extends ModuleTestCase
         app(OrganizationArchiveServiceInterface::class)->archive($organization);
     }
 
-    private function eraseAfter(string $day, bool $succeeds = true): void
+    private function eraseAfter(string $day, bool $succeeds = true, ?string $says = null): void
     {
         $this->travelTo(CarbonImmutable::parse("{$day} 03:30", 'Europe/Madrid'));
         $command = $this->artisan('contacts:erase-archived-people');
         $this->assertInstanceOf(PendingCommand::class, $command);
+        $says === null ? $command->doesntExpectOutputToContain('has to look at') : $command->expectsOutputToContain($says);
         $command->assertExitCode($succeeds ? 0 : 1)->run();
     }
 

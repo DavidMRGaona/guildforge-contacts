@@ -140,10 +140,14 @@ final readonly class ContactDetails
         return $this->phones->takeOutOf($field, $withDoubtful);
     }
 
-    /** Whether a telephone field has digits like theirs that may be a piece of other numbers (contacts#48) */
-    public function areDoubtfulInTelephones(#[SensitiveParameter] string $field): bool
+    /**
+     * The telephones of several, to look for them together.
+     *
+     * @param  list<self>  $everybody
+     */
+    public static function telephonesOfAll(array $everybody): TelephoneNumbers
     {
-        return $this->phones->isDoubtfulIn($field);
+        return array_reduce($everybody, static fn (TelephoneNumbers $all, self $details): TelephoneNumbers => $all->with($details->phones), TelephoneNumbers::none());
     }
 
     public static function emailKey(?string $email): string

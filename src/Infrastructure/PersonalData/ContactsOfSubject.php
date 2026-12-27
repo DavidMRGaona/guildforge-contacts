@@ -158,9 +158,10 @@ final readonly class ContactsOfSubject
     /** Whether the telephones left in an organization still have digits like theirs, for somebody to look at them */
     public function leavesDoubtfulTelephonesIn(OrganizationModel $organization): bool
     {
-        $phone = $this->mayChangeDetailsOf($organization) ? $this->telephonesLeftIn($organization) : null;
-
-        return filled($phone) && array_any($this->whoseDetailsGo(), static fn (ContactDetails $theirs): bool => $theirs->areDoubtfulInTelephones($phone));
+        return $this->mayChangeDetailsOf($organization)
+            && filled($organization->phone)
+            && ! $this->goesWhole($organization)
+            && ContactDetails::telephonesOfAll($this->whoseDetailsGo())->isDoubtfulIn($organization->phone);
     }
 
     private function mayChangeDetailsOf(OrganizationModel $organization): bool
@@ -178,13 +179,18 @@ final readonly class ContactsOfSubject
 
     private function telephonesLeftIn(OrganizationModel $organization): ?string
     {
-        $phone = $this->archivedOrganizationId === null && $this->isAlone($organization) ? null : $organization->phone;
-
-        foreach ($this->whoseDetailsGo() as $theirs) {
-            $phone = filled($phone) ? $theirs->takeOutOfTelephones($phone) : $phone;
+        if (blank($organization->phone) || $this->goesWhole($organization)) {
+            return null;
         }
 
-        return $phone;
+        // Everybody's at once: one after another, what is left would depend on who goes first
+        return ContactDetails::telephonesOfAll($this->whoseDetailsGo())->takeOutOf($organization->phone);
+    }
+
+    /** Asked for by whoever is the organization */
+    private function goesWhole(OrganizationModel $organization): bool
+    {
+        return $this->archivedOrganizationId === null && $this->isAlone($organization);
     }
 
     /** Which of the telephones of an organization are theirs, of what changesOfOrganization() takes away */

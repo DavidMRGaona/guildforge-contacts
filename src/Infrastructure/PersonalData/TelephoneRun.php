@@ -18,6 +18,9 @@ final readonly class TelephoneRun
     /** Any other country: nobody knows how long its numbers are */
     private const string FOREIGN = '/^(?!34)[1-9]\d{7,14}$/';
 
+    /** Digits that are no whole number */
+    private const int SHORT = 6;
+
     /** @var list<array{string, int}> the digits of each group, and where it starts */
     private array $groups;
 
@@ -40,80 +43,157 @@ final readonly class TelephoneRun
      */
     public function certain(): array
     {
-        return array_map(fn (array $span): array => $this->placeOf(...$span), $this->read()[0]);
-    }
-
-    /** Whether something that looks like theirs may be a piece of others */
-    public function isDoubtful(): bool
-    {
-        return $this->read()[1];
+        return array_map(fn (array $span): array => $this->placeOf(...$span), $this->read(0, count($this->groups)));
     }
 
     /** Whether nothing but the last of theirs is after it, for the extension written next */
     public function endsWithTheirs(): bool
     {
-        $last = array_key_last($this->read()[0]);
-
-        return $last !== null && $this->read()[0][$last][1] === count($this->groups);
+        return in_array(count($this->groups), array_column($this->read(0, count($this->groups)), 1), true);
     }
 
     /**
-     * @return array{list<array{int, int}>, bool} first group and the one after the last of each, and whether any is doubtful
+     * Once one is told apart, what is before ends there for sure and what is after begins there: each is read
+     * again on its own, so nothing that was hidden by the rest stays (contacts#48).
+     *
+     * @return list<array{int, int}> first group and the one after the last of each, in order
      */
-    private function read(): array
+    private function read(int $from, int $to): array
     {
-        $theirs = $this->spans($this->isTheirs(...));
+        $found = $this->readOnce($from, $to);
+
+        if ($found === []) {
+            return [];
+        }
+
+        $all = [];
+
+        foreach ($found as $span) {
+            $all = [...$all, ...$this->read($from, $span[0]), $span];
+            $from = $span[1];
+        }
+
+        return [...$all, ...$this->read($from, $to)];
+    }
+
+    /**
+     * @return list<array{int, int}>
+     */
+    private function readOnce(int $from, int $to): array
+    {
+        $theirs = $this->spans($from, $to, $this->isTheirs(...));
 
         if ($theirs === []) {
-            return [[], false];
+            return [];
         }
 
         // One that starts where theirs does and is only longer is theirs with something after it
         $starts = array_column($theirs, 0);
-        $others = array_filter($this->spans($this->isForeign(...)), static fn (array $span): bool => ! in_array($span[0], $starts, true));
-        $numbers = [...$theirs, ...$others, ...$this->spans($this->isNational(...))];
+        $foreign = array_values(array_filter($this->spans($from, $to, $this->isForeign(...)), static fn (array $span): bool => ! in_array($span[0], $starts, true)));
+        $numbers = [...$theirs, ...$foreign, ...$this->spans($from, $to, $this->isNational(...))];
+        $likely = fn (array $span): bool => $span[0] === $from || $this->groups[$span[0]][0] !== '00';
 
-        $certain = $this->isWhole($numbers)
-            ? array_filter($theirs, fn (array $span): bool => ! $this->isWhole(array_filter($numbers, static fn (array $number): bool => $number !== $span)))
-            // Something else is there: nothing that looks like another number may take any of its digits, unless a
-            // prefix says where theirs begins
-            : array_filter($this->widest($theirs), fn (array $span): bool => ($span[0] === 0 && $this->beginsWithPrefix()) || array_filter(
-                [...$others, ...$this->spans($this->isSpanish(...))],
-                static fn (array $number): bool => $number[0] < $span[1] && $span[0] < $number[1] && (! ($number[0] >= $span[0]) || ! ($number[1] <= $span[1])),
-            ) === []);
-        $doubtful = array_filter($theirs, static fn (array $span): bool => array_filter(
-            $certain,
-            static fn (array $sure): bool => $sure[0] < $span[1] && $span[0] < $sure[1],
-        ) === []);
+        // Two noughts alone are nearly always a piece of «91 000 00 00»: a prefix only when nothing else fits. With
+        // anything left over, only a number that exists in Spain counts as somebody else's
+        $strict = [...$theirs, ...$foreign, ...$this->spans($from, $to, $this->isSpanish(...))];
+        $readings = [
+            [array_filter($numbers, $likely), [[$from, $to]]],
+            [$strict, [[$from, $to]]],
+            [array_filter($strict, fn (array $span): bool => $likely($span) && ! $this->takesEndOfAnother($from, $span[0])), $this->withoutAnEnd($from, $to)],
+        ];
 
-        return [array_values($certain), $doubtful !== []];
+        foreach ($readings as [$reading, $stretches]) {
+            $whole = array_filter($stretches, fn (array $stretch): bool => $this->isWhole($reading, ...$stretch));
+
+            if ($whole !== []) {
+                // With its prefix and without it is the same number: it ends in the same place
+                $others = static fn (array $span): array => array_filter($reading, static fn (array $number): bool => $number[1] !== $span[1] || ! in_array($number, $theirs, true));
+                $isRead = fn (array $numbers): bool => array_any($whole, fn (array $stretch): bool => $this->isWhole($numbers, ...$stretch));
+
+                return $this->widest(array_values(array_filter(
+                    array_intersect_key($reading, $theirs),
+                    static fn (array $span): bool => ! $isRead($others($span)) && $isRead([...$others($span), $span]),
+                )));
+            }
+        }
+
+        // Something else is there: nothing that looks like another number may take any of its digits, unless a prefix
+        // says where theirs begins
+        $others = array_slice($strict, count($theirs));
+
+        return array_values(array_filter(
+            $this->widest(array_values(array_filter($theirs, $likely))),
+            fn (array $span): bool => ($span[0] === $from && $this->beginsWithPrefix($from)) || (! $this->takesEndOfAnother($from, $span[0]) && ! array_any(
+                $others,
+                static fn (array $number): bool => $number[0] < $span[1] && $span[0] < $number[1] && ($number[0] < $span[0] || $number[1] > $span[1]),
+            )),
+        ));
+    }
+
+    private function beginsWithPrefix(int $group): bool
+    {
+        return ($group === 0 && $this->international) || str_starts_with($this->groups[$group][0], '00');
+    }
+
+    /** Whether what looks like a prefix would end the number before it: «935 55 50 0034 612 345 678», «718 55 57 34 612 345 678» */
+    private function takesEndOfAnother(int $from, int $group): bool
+    {
+        if (preg_match('/^(?:00|34$)/', $this->groups[$group][0], $prefix) !== 1) {
+            return false;
+        }
+
+        for ($first = $group - 1, $before = ''; $first >= $from && strlen($before) < TelephoneNumbers::NATIONAL_DIGITS; $first--) {
+            $before = $this->groups[$first][0].$before;
+
+            if ($this->isSpanish($before.$prefix[0], $first === 0 && $this->international)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
-     * Whether the run can be read from one end to the other as these numbers, one after another.
+     * The same groups but for a few digits at one end: an extension, or a short number of the organization.
+     *
+     * @return list<array{int, int}>
+     */
+    private function withoutAnEnd(int $from, int $to): array
+    {
+        $stretches = [];
+
+        // A prefix says that a number begins there
+        for ($group = $from, $digits = $this->beginsWithPrefix($from) ? self::SHORT : 0; $group < $to && ($digits += strlen($this->groups[$group][0])) <= self::SHORT; $group++) {
+            $stretches[] = [$group + 1, $to];
+        }
+
+        for ($group = $to - 1, $digits = 0; $group >= $from && ($digits += strlen($this->groups[$group][0])) <= self::SHORT; $group--) {
+            $stretches[] = [$from, $group];
+        }
+
+        return $stretches;
+    }
+
+    /**
+     * Whether these groups can be read from one end to the other as these numbers, one after another.
      *
      * @param  array<int, array{int, int}>  $numbers
      */
-    private function isWhole(array $numbers): bool
+    private function isWhole(array $numbers, int $from, int $to): bool
     {
-        $reached = [0 => true];
+        $reached = [$from => true];
 
-        foreach (array_keys($this->groups) as $group) {
+        for ($group = $from; $group < $to; $group++) {
             if (isset($reached[$group])) {
-                foreach ($numbers as [$from, $to]) {
-                    if ($from === $group) {
-                        $reached[$to] = true;
+                foreach ($numbers as [$first, $next]) {
+                    if ($first === $group) {
+                        $reached[$next] = true;
                     }
                 }
             }
         }
 
-        return isset($reached[count($this->groups)]);
-    }
-
-    private function beginsWithPrefix(): bool
-    {
-        return $this->international || str_starts_with($this->groups[0][0] ?? '', '00');
+        return isset($reached[$to]);
     }
 
     /**
@@ -131,21 +211,21 @@ final readonly class TelephoneRun
     }
 
     /**
-     * @param  callable(string, bool, string): bool  $isNumber  told whether there is a «+» before the digits, and the
-     *                                                          first group
+     * @param  callable(string, bool, string, bool): bool  $isNumber  told whether there is a «+» before the digits, their
+     *                                                                first group, and whether the run starts there
      * @return list<array{int, int}>
      */
-    private function spans(callable $isNumber): array
+    private function spans(int $start, int $end, callable $isNumber): array
     {
         $spans = [];
 
-        foreach (array_keys($this->groups) as $from) {
+        for ($from = $start; $from < $end; $from++) {
             $digits = '';
 
-            for ($to = $from; $to < count($this->groups) && strlen($digits) <= TelephoneNumbers::MAX_DIGITS + 2; $to++) {
+            for ($to = $from; $to < $end && strlen($digits) <= TelephoneNumbers::MAX_DIGITS + 2; $to++) {
                 $digits .= $this->groups[$to][0];
 
-                if ($isNumber($digits, $from === 0 && $this->international, $this->groups[$from][0])) {
+                if ($isNumber($digits, $from === 0 && $this->international, $this->groups[$from][0], $from === 0)) {
                     $spans[] = [$from, $to + 1];
                 }
             }
@@ -154,15 +234,18 @@ final readonly class TelephoneRun
         return $spans;
     }
 
-    private function isTheirs(string $digits, bool $international): bool
+    private function isTheirs(string $digits, bool $international, string $firstGroup, bool $isFirst): bool
     {
+        // «00» goes before a country: without one, in the middle of a run, it is the end of the number before
+        if (! $isFirst && preg_match('/^00[5-9]\d{8}$/', $digits) === 1) {
+            return false;
+        }
+
         foreach ($this->theirs as $number) {
             $national = substr($number, -TelephoneNumbers::NATIONAL_DIGITS);
 
-            // With its country or not: «00» only goes before one that has it
-            $full = (strlen($number) > TelephoneNumbers::NATIONAL_DIGITS ? '(?:00)?' : '').$number;
-
-            if (preg_match('/^(?:'.$full.'|'.self::SPANISH.$national.'|'.($international ? '' : '00').'[1-9]\d{0,2}'.$national.')$/', $digits) === 1) {
+            // The same as TelephoneNumbers::pattern(), which finds it in a text
+            if (preg_match('/^(?:(?:00)?'.$number.'|'.self::SPANISH.$national.'|'.($international ? '' : '00').'[1-9]\d{0,2}'.$national.')$/', $digits) === 1) {
                 return true;
             }
         }

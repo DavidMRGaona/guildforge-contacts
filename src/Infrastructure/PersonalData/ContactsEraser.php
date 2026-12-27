@@ -61,20 +61,20 @@ final readonly class ContactsEraser
      * held: nobody has used the organization again, written a note, added a person nor lengthened the period
      * (contacts#37).
      *
-     * @return bool whether the card went
+     * @return ContactsChanges|null what was changed; null when the card stays
      *
      * @throws RetentionPolicyUnavailableException
      */
-    public function eraseArchivedCard(PersonModel $person, ArchivedPeopleRetention $retention): bool
+    public function eraseArchivedCard(PersonModel $person, ArchivedPeopleRetention $retention): ?ContactsChanges
     {
         // All its people: what is theirs in the organization is told apart with everybody there
         $people = PersonModel::query()->where('organization_id', $person->organization_id)->pluck('id')->all();
         $rows = $this->sharing($person)->with(new HeldRows([$person->organization_id], [$person->id, ...array_values($people)]));
 
-        return DB::transaction(function () use ($person, $retention, $rows): bool {
+        return DB::transaction(function () use ($person, $retention, $rows): ?ContactsChanges {
             $goes = false;
 
-            $this->eraseContacts(static function () use ($person, $retention, &$goes): ?ContactsOfSubject {
+            $found = $this->eraseContacts(static function () use ($person, $retention, &$goes): ?ContactsOfSubject {
                 $organization = OrganizationModel::query()->find($person->organization_id);
                 $contacts = $organization instanceof OrganizationModel && $retention->isOver($organization)
                     ? ContactsOfSubject::ofArchivedCard($person, $organization)
@@ -84,12 +84,14 @@ final readonly class ContactsEraser
                 return $contacts;
             }, $rows);
 
-            if ($goes) {
-                // With the card or not at all: whoever goes later, tonight or another night, leaves them alone
-                OrganizationModel::query()->whereKey($person->organization_id)->toBase()->update(['details_settled' => true]);
+            if (! $goes || ! $found instanceof ContactsChanges) {
+                return null;
             }
 
-            return $goes;
+            // With the card or not at all: whoever goes later, tonight or another night, leaves them alone
+            OrganizationModel::query()->whereKey($person->organization_id)->toBase()->update(['details_settled' => true]);
+
+            return $found;
         });
     }
 

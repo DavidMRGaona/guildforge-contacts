@@ -87,6 +87,25 @@ final class TelephoneNumbersTest extends TestCase
         yield 'an extension of the other' => ['910 000 000 ext. 12 / 612 345 678', '910 000 000 ext. 12'];
         yield 'an extension before' => ['910 000 000 ext. 12 612 345 678', '910 000 000 ext. 12'];
 
+        // Theirs twice, or with something after that would hide the second one
+        yield 'twice, with an extension of their own' => ['+34 612 345 678 612 345 678 12', null];
+        yield 'twice, with a timetable' => ['+34 612 345 678 612 34 56 78 - 10-14', '10-14'];
+        yield 'twice, with a short number of the organization' => ['0034 612 345 678 612 345 678 1004', '1004'];
+        yield 'twice, with another between them' => ['+34 612345678 24 612345678', null];
+        yield 'a digit and theirs with an old prefix' => ['7 0034 612 345 678', null];
+        yield 'theirs with the prefix alone and an extension' => ['34 61 234 56 78 12', null];
+        yield 'a short number and theirs with a prefix' => ['1004 +34 612345678', '1004'];
+        yield 'theirs with a prefix and a short number' => ['+34 612345678 1004', '1004'];
+
+        // A country whose numbers are short: with it they are no longer than a Spanish one without it
+        foreach (['00376 812 345', '00376812345', '00 376 812 345', '+376 812 345', '376 812 345'] as $written) {
+            yield "Andorran, as {$written}" => [$written, null, '00376 812 345'];
+            yield "Andorran with a «+», as {$written}" => [$written, null, '+376 812 345'];
+            yield "Andorran after another, as {$written}" => ["91 000 00 00 {$written}", '91 000 00 00', '+376 812 345'];
+        }
+        yield 'from Luxembourg' => ['910000000 / 00352 621123', '910000000', '+352 621123'];
+        yield 'the noughts of the one before, with something after' => ['91 000 00 00 612 345 678 12', '91 000 00 00 12'];
+
         // Theirs is another kind of number
         yield 'theirs has an extension' => ['910 000 000 / 910000000 ext 12', '910 000 000', '910000000 ext. 12'];
         yield 'theirs has an extension, after another' => ['920 000 000 910 000 000 ext. 12', '920 000 000', '910000000 ext. 12'];
@@ -96,7 +115,6 @@ final class TelephoneNumbersTest extends TestCase
 
         // None is theirs
         yield 'nothing of theirs' => ['910 000 000  /  920000000', '910 000 000  /  920000000'];
-        yield 'longer than theirs' => ['612 345 6789', '612 345 6789'];
     }
 
     #[DataProvider('doubtfulFields')]
@@ -107,6 +125,18 @@ final class TelephoneNumbersTest extends TestCase
         $this->assertSame($field, $numbers->takeOutOf($field));
         $this->assertTrue($numbers->isDoubtfulIn($field));
         $this->assertSame('', $numbers->foundIn($field));
+    }
+
+    /** What is told apart goes all the same, and what is left is said */
+    public function test_a_field_with_theirs_both_ways_loses_the_one_that_is_told_apart(): void
+    {
+        $numbers = TelephoneNumbers::in('612345678');
+        $field = '612 345 678 / 910 612 345 678';
+
+        $this->assertSame('910 612 345 678', $numbers->takeOutOf($field));
+        $this->assertTrue($numbers->isDoubtfulIn($field));
+        $this->assertSame('612 345 678', $numbers->foundIn($field));
+        $this->assertNull($numbers->takeOutOf($field, withDoubtful: false));
     }
 
     /**
@@ -124,6 +154,14 @@ final class TelephoneNumbersTest extends TestCase
         yield 'a number of six digits, in the same groups' => ['612 345 678 910 000'];
         yield 'inside a longer one' => ['612 345 678', '345678'];
         yield 'with an extension' => ['920 910 000 000 ext. 12', '910000000 ext. 12'];
+        yield 'longer than theirs' => ['612 345 6789'];
+        yield 'stuck to the one before' => ['910000000612345678'];
+        yield 'stuck to the one after' => ['612345678910000000'];
+        yield 'stuck to itself' => ['612345678612345678'];
+        yield 'stuck to itself, of a foreign country' => ['+376812345376812345', '+376 812 345'];
+        yield 'half stuck to the one after' => ['612 345 678910000000'];
+        yield 'with wide gaps' => ['612    345    678'];
+        yield 'stuck, with an extension' => ['920000000910000000 ext. 12', '910000000 ext. 12'];
         yield 'next to others that are apart' => ['920000000 / 910 612 345 678 / 699111222'];
     }
 }

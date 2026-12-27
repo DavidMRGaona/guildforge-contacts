@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Modules\Contacts\Tests\Feature\PersonalData;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataErasedDTO;
 use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
+use App\Application\PersonalData\DTOs\PersonalDataSourceErasureDTO;
+use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Domain\PersonalData\PersonalDataErasureOutcome;
+use App\Domain\PersonalData\Requests\PersonalDataErasureProgress;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Log\Events\MessageLogged;
@@ -493,11 +497,35 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertStringNotContainsString('910 612', $exported);
         $this->assertModelMissing($contact);
         $this->assertSame('910 612 345 678', $shop->refresh()->phone);
-        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $erasure->outcome);
+        $this->assertTrue($erasure->needsReview);
         $this->assertStringContainsString('Los teléfonos de una organización', (string) $erasure->retentionReason);
         $warnings = implode("\n", array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
         $this->assertStringContainsString($shop->id, $warnings);
         $this->assertStringNotContainsString('345', str_replace($shop->id, '', $warnings));
+    }
+
+    /** What the administration does: erase, correct the telephones by hand and erase again */
+    public function test_the_request_is_answered_once_the_telephones_are_corrected_by_hand(): void
+    {
+        $shop = $this->organization(['phone' => '910 612 345 678']);
+        $this->person($shop, ['email' => self::EMAIL, 'phone' => '612345678']);
+        $admin = (string) UserModel::factory()->admin()->create()->id;
+        $requests = $this->app->make(PersonalDataRequestsInterface::class);
+        $erase = static function () use ($requests, $admin): PersonalDataErasedDTO {
+            $target = $requests->targetOfAddress($admin, self::EMAIL);
+
+            return $requests->erase($admin, $target, $requests->previewErasure($admin, $target)->acceptance());
+        };
+
+        $first = $erase();
+        $this->assertSame(['contacts.people'], array_map(static fn (PersonalDataSourceErasureDTO $kept): string => $kept->key, $first->kept));
+        $this->assertSame(PersonalDataErasureProgress::Pending, $first->progress());
+
+        $shop->refresh()->update(['phone' => '910']);
+        $second = $erase();
+        // What is left is that the first one was done, which the core writes down
+        $this->assertNotContains('contacts.people', array_map(static fn (PersonalDataSourceErasureDTO $kept): string => $kept->key, $second->kept));
+        $this->assertSame(PersonalDataErasureProgress::Complete, $second->progress());
     }
 
     public function test_a_preview_that_is_rolled_back_tells_nobody_of_the_telephones(): void
@@ -509,7 +537,7 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         });
 
         DB::beginTransaction();
-        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $this->erase()->outcome);
+        $this->assertTrue($this->erase()->needsReview);
         DB::rollBack();
 
         $this->assertSame([], array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
