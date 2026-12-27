@@ -100,7 +100,7 @@ El sitio busca a la persona **por su correo**. Si tiene cuenta, solo vale el cor
 
 ### Correos que usan varias personas
 
-Con el correo general de una tienda no se puede saber quién escribe. Por eso, si varias personas con nombres distintos tienen el mismo correo, o si una ficha tiene marcada la casilla **Este correo lo usan varias personas**, no se entrega ni se borra nada. A quien lo pide se le dice que escriba a la asociación.
+Con el correo general de una tienda no se puede saber quién escribe. Por eso, si varias personas con nombres distintos tienen el mismo correo, o si una ficha tiene marcada la casilla **Este correo lo usan varias personas**, no se entrega ni se borra nada. A quien lo pide se le dice que escriba a la asociación. Quien atiende la petición en **Datos personales** ve cuántas fichas hay y dónde mirar. Si borras una a mano, las de las demás personas siguen ahí, así que al buscar ese correo volverá a salir el mismo aviso.
 
 La casilla se marca sola en las fichas que quedan cuando se borra a una de esas personas o se le cambia el correo. Si creas una ficha con el correo general de la organización, márcala tú, aunque sea la única con ese correo. Al cambiar el correo de una ficha, la casilla se queda como estaba: desmárcala si el nuevo es solo de esa persona.
 

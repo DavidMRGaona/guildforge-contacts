@@ -42,8 +42,10 @@ return [
         'shared' => [
             'copy' => 'No podemos confirmar qué datos son tuyos con este email. Escribe a la asociación para pedir tu copia.',
             'erasure' => 'No podemos confirmar qué datos son tuyos con este email, así que no se cambia nada. Escribe a la asociación para que lo revise. La fecha es el plazo que tiene para responderte (art. 12.3 del RGPD).',
+            // Only for whoever answers the request, in the panel
+            'staff' => '{1} Hay una ficha de contacto con este correo, y tiene marcada la casilla "Este correo lo usan varias personas". Búscala por el correo en Contactos, sin el filtro Estado para ver también las organizaciones archivadas, y comprueba con la persona si es la suya. Si solo ella usa el correo, desmarca la casilla y vuelve a buscarlo en "Datos personales". Si no, copia o borra sus datos a mano desde la ficha.|[2,*] Hay :count fichas de contacto con este correo. Son de personas distintas, o alguna tiene marcada la casilla "Este correo lo usan varias personas". Búscalas por el correo en Contactos, sin el filtro Estado para ver también las organizaciones archivadas, y comprueba con la persona cuáles son suyas. Si lo son todas, ponles el mismo nombre, desmarca la casilla y vuelve a buscar el correo en "Datos personales". Si no, copia o borra sus datos a mano desde sus fichas.',
         ],
-        'doubtful_telephones' => 'Los teléfonos de una organización llevan unas cifras que pueden ser tu número o parte de otros, así que no se tocan. Todo lo demás se borra. Antes de repetir el borrado, la asociación tiene que mirar los teléfonos en la lista de Contactos, también los de las organizaciones archivadas, y quitar el tuyo a mano. La fecha es el plazo que tiene para responderte (art. 12.3 del RGPD).',
+        'doubtful_telephones' => 'Los teléfonos de una organización llevan unas cifras que pueden ser tu número o parte de otros, así que no se tocan. Antes de repetir el borrado, la asociación tiene que mirar los teléfonos en la lista de Contactos, también los de las organizaciones archivadas, y quitar el tuyo a mano. La fecha es el plazo que tiene para responderte (art. 12.3 del RGPD).',
     ],
 
     'team' => [

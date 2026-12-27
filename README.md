@@ -41,9 +41,9 @@ Dos fuentes del contrato de datos personales del core (`docs/modules/personal-da
 | `contacts.people` | Personas de contacto y su historial, el correo y el teléfono de una organización cuando son de una persona, y lo que las nombra en los demás textos. Se buscan por el correo, con cuenta (solo verificado) o sin ella | Se borra la ficha y se vacía el texto de sus entradas. En los demás textos, su nombre completo, correo y teléfono pasan a "[dato retirado]" |
 | `contacts.team` | Entradas escritas, acuerdos a cargo y vínculos creados por una cuenta | Se quita la cuenta y se queda el resto |
 
-- **Correo compartido** (`contacts_people.email_is_shared`, o personas con nombres distintos y el mismo correo): no se exporta ni se borra nada, se responde con un motivo neutro y queda un aviso en el registro, sin el correo. La marca se pone sola en las fichas que quedan cuando una de ellas se borra o cambia de correo, y solo la quita una persona, con la casilla.
+- **Correo compartido** (`contacts_people.email_is_shared`, o personas con nombres distintos y el mismo correo): no se exporta ni se borra nada. La respuesta es `needsReview()` en los dos casos: la persona recibe un motivo neutro y quien atiende la petición, una nota aparte con cuántas fichas hay y dónde mirarlas, sin nombres ni correos. Queda un aviso en el registro, sin el correo. La marca se pone sola en las fichas que quedan cuando una de ellas se borra o cambia de correo, y solo la quita una persona, con la casilla.
 - **Desde el panel**, al borrar una persona se puede quitar también de su historial y de los demás textos (`ContactsEraser::eraseCard()`).
-- **Teléfonos sin nada que los separe** (`TelephoneRun`): de `910 000 000 612 345 678` se quita solo el suyo. Si las cifras se pueden leer de otra manera, como en `910 612 345 678`, el campo no se toca y hay que mirarlo a mano: quien lo pide recibe el motivo y la petición queda pendiente de revisar (`needsReview()`), el panel avisa a quien borra, y en el registro quedan los ids de las organizaciones, nunca el número. Lo mismo con un número pegado a otro o escrito con huecos de más de tres espacios. Un número corto de otro país (`+376 812 345`) se busca también sin él, solo en los teléfonos de las organizaciones y nunca en las notas: se quita si a su lado solo hay números enteros, y si no, queda por revisar.
+- **Teléfonos sin nada que los separe** (`TelephoneRun`): de `910 000 000 612 345 678` se quita solo el suyo. Si las cifras se pueden leer de otra manera, como en `910 612 345 678`, el campo no se toca y hay que mirarlo a mano: quien lo pide recibe el motivo y la petición queda pendiente de revisar (`needsReview()` con `restErased`, porque todo lo demás se borra), el panel avisa a quien borra, y en el registro quedan los ids de las organizaciones, nunca el número. Lo mismo con un número pegado a otro o escrito con huecos de más de tres espacios. Un número corto de otro país (`+376 812 345`) se busca también sin él, solo en los teléfonos de las organizaciones y nunca en las notas: se quita si a su lado solo hay números enteros, y si no, queda por revisar.
 - **Lo que nadie más tiene**: un nombre o un teléfono que también está en otra ficha no se busca en los textos, ni un nombre dentro de otro más largo de otra ficha.
 - Todo lo que guarda el panel pasa por `ContactsWriter`: un formulario abierto antes de un borrado no se guarda, y una cuenta anonimizada no vuelve a quedar como autora ni como responsable.
 - Si se retira un nombre del título de un acuerdo, se olvidan sus avisos, sus líneas del resumen diario y sus silencios (`AgreementMailSubject::forget()`), en la misma transacción.
@@ -65,7 +65,7 @@ Lo que la política de privacidad del sitio dice de los contactos está en `src/
 
 ## Requisitos
 
-- Core de GuildForge `^3.128.0`.
+- Core de GuildForge `^3.132.0`.
 - PHP 8.5 o superior, Laravel 13 o superior, Filament 5.
 
 En desarrollo: todavía no hay ninguna versión publicada.

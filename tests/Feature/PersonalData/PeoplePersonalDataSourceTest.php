@@ -210,7 +210,7 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertStringContainsString('Escribe a la asociación', $exported);
 
         $erasure = $this->erase($subject);
-        $this->assertSame(PersonalDataErasureOutcome::RetainedByLaw, $erasure->outcome);
+        $this->assertSame([PersonalDataErasureOutcome::RetainedByLaw, true, false], [$erasure->outcome, $erasure->needsReview, $erasure->restErased]);
         $this->assertStringContainsString('No podemos confirmar', (string) $erasure->retentionReason);
         $this->assertStringNotContainsString('más de una', (string) $erasure->retentionReason);
         $this->assertSame($before, $this->everything());
@@ -220,6 +220,66 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $warnings = implode("\n", array_filter($logged, static fn (string $line): bool => str_contains($line, 'Contacts:')));
         $this->assertNotSame('', $warnings);
         $this->assertStringNotContainsString('example.test', $warnings);
+    }
+
+    public function test_whoever_answers_the_request_is_told_what_was_found_and_where_to_sort_it_out(): void
+    {
+        $person = PersonalDataPerson::make();
+        $shop = $this->organization();
+        $this->person($shop, ['name' => $person->name(), 'email' => $person->email, 'phone' => $person->phone]);
+        $this->person($shop, ['name' => 'Pedro Ruiz', 'email' => $person->email]);
+
+        $note = $this->assertNobodyKnowsWhose($person);
+
+        $this->assertStringStartsWith('Hay 2 fichas de contacto con este correo. Son de personas distintas, o alguna tiene marcada', $note);
+        $this->assertStringContainsString('en Contactos, sin el filtro Estado', $note);
+        $this->assertStringNotContainsString('Pedro', $note);
+    }
+
+    public function test_one_card_marked_as_shared_is_told_as_one(): void
+    {
+        $person = PersonalDataPerson::make();
+        $this->person($this->organization(), ['name' => $person->name(), 'email' => $person->email, 'email_is_shared' => true]);
+
+        $this->assertStringStartsWith('Hay una ficha de contacto con este correo, y tiene marcada la casilla', $this->assertNobodyKnowsWhose($person));
+    }
+
+    #[DataProvider('languages')]
+    public function test_the_note_fits_and_names_the_box_and_the_filter_as_the_panel_does(string $locale): void
+    {
+        $this->app->setLocale($locale);
+
+        foreach ([1, 2, 9999] as $cards) {
+            $note = trans_choice('contacts::personal_data.people.shared.staff', $cards, ['count' => $cards]);
+
+            $this->assertLessThanOrEqual(PersonalDataErasureDTO::MAX_REASON_LENGTH, mb_strlen($note));
+            foreach (['contacts::contacts.fields.email_is_shared', 'contacts::contacts.filters.status', 'contacts::contacts.navigation.contacts', 'filament.data_requests.title'] as $label) {
+                $this->assertStringContainsString(__($label), $note);
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function languages(): iterable
+    {
+        yield 'Spanish' => ['es'];
+        yield 'English' => ['en'];
+    }
+
+    /** Neither the copy nor the erasure touches or hands over anything. Answers the note, the same in both */
+    private function assertNobodyKnowsWhose(PersonalDataPerson $person): string
+    {
+        $subject = PersonalDataSubject::forEmail($person->email);
+        $erasure = $this->assertPersonalDataReviewIsTrue($subject, $person);
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertFalse($erasure->restErased);
+        $this->assertTrue($export->needsReview);
+        $this->assertPersonalDataNoteStaysApart($export);
+        $this->assertSame(['notice'], array_keys($export->data));
+        $this->assertSame($erasure->forStaff, $export->forStaff);
+
+        return (string) $erasure->forStaff;
     }
 
     /**
@@ -539,6 +599,20 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertStringNotContainsString('345', str_replace($shop->id, '', $warnings));
     }
 
+    public function test_all_but_the_telephones_that_can_be_read_otherwise_is_erased(): void
+    {
+        $person = PersonalDataPerson::make();
+        $subject = PersonalDataSubject::forEmail($person->email);
+        $this->seedPersonalData($subject, $person);
+        $this->organization(['name' => 'Otra', 'phone' => '910 '.implode(' ', str_split($person->phoneDigits(), 3))]);
+
+        $erasure = $this->assertPersonalDataReviewIsTrue($subject, $person, ['contacts_organizations' => ['phone']]);
+
+        $this->assertTrue($erasure->restErased);
+        // The core says it, wherever it tells what was done
+        $this->assertStringNotContainsString('Todo lo demás', (string) $erasure->retentionReason);
+    }
+
     /** What the administration does: erase, correct the telephones by hand and erase again */
     public function test_the_request_is_answered_once_the_telephones_are_corrected_by_hand(): void
     {
@@ -554,7 +628,7 @@ final class PeoplePersonalDataSourceTest extends PersonalDataSourceTestCase
 
         $first = $erase();
         $this->assertSame(['contacts.people'], array_map(static fn (PersonalDataSourceErasureDTO $kept): string => $kept->key, $first->kept));
-        $this->assertSame(PersonalDataErasureProgress::Pending, $first->progress());
+        $this->assertSame(PersonalDataErasureProgress::Partial, $first->progress());
 
         $shop->refresh()->update(['phone' => '910']);
         $second = $erase();
