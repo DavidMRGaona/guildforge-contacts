@@ -37,7 +37,7 @@ return [
             'body' => 'What was discussed',
             'mentions' => 'Where you appear',
         ],
-        'mentions' => '{1} You are named in :count internal text about other people or organizations. It is not included because it is not about you. If you ask for your data to be erased, your full name, your email and your phone are taken out of it.|[2,*] You are named in :count internal texts about other people or organizations. They are not included because they are not about you. If you ask for your data to be erased, your full name, your email and your phone are taken out of them.',
+        'mentions' => '{1} You are named in :count internal text about other people or organizations. It is not included because it is not about you. If you ask for your data to be erased, your full name, your email and your phone are taken out of it. If some digits may be your number or something else, a person looks at them.|[2,*] You are named in :count internal texts about other people or organizations. They are not included because they are not about you. If you ask for your data to be erased, your full name, your email and your phone are taken out of them. If some digits may be your number or something else, a person looks at them.',
         'notice' => 'Notice',
         'shared' => [
             'copy' => 'We cannot confirm which data is yours with this email. Write to the association to ask for your copy.',
@@ -46,6 +46,17 @@ return [
             'staff' => '{1} One contact card has this email, and its box "Several people use this email" is ticked. Search for the email in Contacts, without the Status filter to see archived organizations too, and check with the person whether the card is theirs. If it is somebody else\'s, leave it alone. If it is theirs and only they use the email, untick the box and search for it again in "Personal data". If it is theirs and somebody else uses it too, copy or erase their data by hand from the card.|[2,*] :count contact cards have this email. They have different names, or at least one has the box "Several people use this email" ticked. Search for the email in Contacts, without the Status filter to see archived organizations too, and check with the person which cards are theirs. Copy or erase their data by hand from those cards and leave the others alone. If you erase them all and only they used the email, search for it again in "Personal data", because it may still be in other texts.',
         ],
         'doubtful_telephones' => 'The telephones of an organization have some digits that may be your number or part of others, so they are not changed. Before erasing again, the association has to look at the telephones in the list of Contacts, those of archived organizations too, and take yours out by hand. The date is how long they have to answer you (art. 12.3 GDPR).',
+        'doubtful_texts' => 'Some internal notes have digits that may be your number without the prefix of your country, or something else such as a date, so they are not changed. Before erasing again, the association has to look at those notes and take your number out by hand if it is there. The date is how long they have to answer you (art. 12.3 GDPR).',
+        'doubtful_both' => 'The telephones of an organization and some internal notes have digits that may be your number or something else, so they are not changed. Before erasing again, the association has to look at them in Contacts, those of archived organizations too, and take your number out by hand if it is there. The date is how long they have to answer you (art. 12.3 GDPR).',
+        // Only for whoever answers the request, in the panel
+        'doubtful_staff' => 'Their number, written without the prefix of the country, may be left in :places. Write the number down before erasing, since their card is erased too. Then look there in Contacts and take it out by hand if it is theirs.',
+        'places' => [
+            'notes' => 'notes',
+            'people' => 'contact people',
+            'agreements' => 'agreements',
+            'history' => 'history',
+            'more' => '{1} and :count more organization|[2,*] and :count more organizations',
+        ],
     ],
 
     'team' => [

@@ -52,7 +52,7 @@ final class EraseArchivedPeopleCommand extends Command
                 try {
                     foreach ($eraser->eraseArchived($organization, $retention) as $changes) {
                         $erased++;
-                        $toLookAt = [...$toLookAt, ...$changes->doubtfulTelephones];
+                        $toLookAt = [...$toLookAt, ...$changes->doubtfulTelephones, ...array_keys($changes->doubtfulTexts)];
                     }
                 } catch (RetentionPolicyUnavailableException $exception) {
                     throw $exception;
@@ -75,7 +75,7 @@ final class EraseArchivedPeopleCommand extends Command
 
         if ($toLookAt !== []) {
             // Which ones, in the log
-            $this->components->warn('Organizations whose telephones somebody has to look at: '.count(array_unique($toLookAt)).'.');
+            $this->components->warn('Organizations whose telephones or notes somebody has to look at: '.count(array_unique($toLookAt)).'.');
         }
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;

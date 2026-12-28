@@ -13,6 +13,7 @@ use Modules\Contacts\Domain\Enums\OrganizationStatus;
 use Modules\Contacts\Filament\Support\ArchivedPeopleTexts;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\OrganizationModel;
 use Modules\Contacts\Infrastructure\Persistence\Eloquent\Models\PersonModel;
+use Modules\Contacts\Infrastructure\PersonalData\PlacesToLookAt;
 use Modules\Contacts\Infrastructure\Services\ContactsWriter;
 
 /**
@@ -70,7 +71,7 @@ final class ContactActions
         return self::withSecondConfirmation(
             DeleteAction::make()
                 ->using(static function (PersonModel $record, array $data, ContactsWriter $writer): bool {
-                    self::askToLookAtTelephonesOf($writer->deletePerson($record, (bool) ($data['everywhere'] ?? false)));
+                    self::askToLookAt($writer->deletePerson($record, (bool) ($data['everywhere'] ?? false)));
 
                     return true;
                 }),
@@ -81,23 +82,22 @@ final class ContactActions
         );
     }
 
-    /**
-     * It stays until it is closed: nothing says it again.
-     *
-     * @param  list<string>  $organizations
-     */
-    private static function askToLookAtTelephonesOf(array $organizations): void
+    /** They stay until they are closed: nothing says it again */
+    private static function askToLookAt(PlacesToLookAt $places): void
     {
-        if ($organizations === []) {
-            return;
-        }
+        $said = array_filter([
+            'person_doubtful' => $places->telephones === [] ? null : ['organizations' => implode(', ', $places->telephones)],
+            'person_doubtful_texts' => $places->texts === [] ? null : ['places' => $places->describeTexts()],
+        ]);
 
-        Notification::make()
-            ->title(__('contacts::contacts.delete.person_doubtful_title'))
-            ->body(e(__('contacts::contacts.delete.person_doubtful_body', ['organizations' => implode(', ', $organizations)])))
-            ->warning()
-            ->persistent()
-            ->send();
+        foreach ($said as $key => $where) {
+            Notification::make()
+                ->title(__("contacts::contacts.delete.{$key}_title"))
+                ->body(e(__("contacts::contacts.delete.{$key}_body", $where)))
+                ->warning()
+                ->persistent()
+                ->send();
+        }
     }
 
     public static function deleteAgreement(): DeleteAction

@@ -402,6 +402,30 @@ final readonly class TelephoneNumbers
     }
 
     /**
+     * Whether a text has the digits of one of these as they are dialled in a country that nobody says there. They may be
+     * anything else, a day or an amount: patterns() leaves them, and somebody has to look (contacts#59).
+     */
+    public function mayBeWrittenIn(#[SensitiveParameter] string $text): bool
+    {
+        $between = '['.self::SPACING.']{0,3}';
+        $unsure = array_keys(array_filter($this->possible, static fn (bool $isWhole): bool => ! $isWhole));
+
+        foreach ([...array_values($this->short), ...array_map(strval(...), $unsure)] as $number) {
+            $found = preg_match('/(?<!\d)0?'.$between.implode($between, str_split($number)).'(?!\d)/u', $text);
+
+            if ($found === false) {
+                throw UnsearchableTextException::make();
+            }
+
+            if ($found === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether their digits, one after another, are still there once what is told apart is out: a piece of other
      * numbers, or stuck to them.
      *
