@@ -131,6 +131,19 @@ final class TelephoneNumbersTest extends TestCase
                 yield "with its nought, as {$written}, of {$card}" => [$written, null, $card];
             }
         }
+        // The card says it as it is dialled there, and the field with the country (review of contacts#60)
+        foreach (['08123456', '08 123 456', '08-123 456'] as $card) {
+            foreach (['+46 (0)8 123 456', '0046 (0)8 123 456', '(+46) (0)8 123456', '+46 08 123 456', '+46 8 123 456', '0046 8 123 456', '08 123 456'] as $written) {
+                yield "of a card without its country, {$card}: {$written}" => [$written, null, $card];
+            }
+        }
+        foreach (['+49 (0)30 123456', '0049 (0) 30 123456', '+49 30 123456', '+49 030 123456', '030 123456'] as $written) {
+            yield "of a card as long as a Spanish one, without its country: {$written}" => ["910 000 000 / {$written}", '910 000 000', '030 123456'];
+        }
+        yield 'of a card without its country, with an extension' => ['+46 (0)8 123 456 ext. 12', null, '08123456 ext. 12'];
+        foreach (['+44 020 7946 0958', '0044 020 7946 0958', '+44 (020) 7946 0958', '+44 (0)20 7946 0958'] as $written) {
+            yield "written as in the card, or with the nought apart: {$written}" => [$written, null, '+44 020 7946 0958'];
+        }
         yield 'Italian, whose nought is dialled' => ['+39 06 123456', null, '+39 06 123 456'];
         foreach (['+46 8 123 456', '+46 (0)8 123 456', '+46 08 123 456', '08 123 456', '8 123 456'] as $written) {
             yield "with an extension, as {$written}" => ["{$written} ext. 12", null, '+46 (0)8 123 456 ext. 12'];
@@ -168,6 +181,8 @@ final class TelephoneNumbersTest extends TestCase
         yield 'two of theirs' => ['612 345 678 910 000 000 600 111 222', '910 000 000', '612345678 / 600111222'];
 
         // None is theirs
+        yield 'the noughts of another before theirs' => ['820 918 000 - 20 12 20 26', '820 918 000', '+45 (0)20122026'];
+        yield 'a Spanish one that ends like a card without its country' => ['612 123 456 / 910 812 345', '612 123 456 / 910 812 345', '08123456'];
         yield 'an extension of theirs is not a number, nor the other way round' => ['910 000 000 ext. 5812346', '910 000 000 ext. 5812346', '+354 581 2345'];
         yield 'a whole number after «int.»' => ['910 000 000 int. 612345678', '910 000 000 int'];
         yield 'as short, but another number' => ['812 346', '812 346', '+376 812 345'];
@@ -217,6 +232,8 @@ final class TelephoneNumbersTest extends TestCase
             '+44 (0)20 7946 0958 ext. 12' => ['+44 (0)20 7946 0958 ext. 12', '+44 020 7946 0958 ext. 12', '020 7946 0958 ext. 12'],
             '+33 (0)6 12 34 56 78' => ['+33 (0)6 12 34 56 78', '+33 6 12 34 56 78', '06 12 34 56 78', '+33 06 12 34 56 78'],
             '+46 8 123 456' => ['+46 (0)8 123 456', '+46 8 123 456'],
+            '08 123 456' => ['+46 (0)8 123 456', '+46 8 123 456', '0046 8123456', '+46 08 123 456', '08 123 456'],
+            '030 123456' => ['+49 (0)30 123456', '+49 30 123456', '030 123456'],
             '+44 (0)20 7946 0958' => ['+44 (0)20 7946 0958', '+44 20 7946 0958', '+44 020 7946 0958', '4402079460958', '020 7946 0958']] as $card => $texts) {
             foreach ($texts as $written) {
                 yield "{$written}, of {$card}" => [$card, $written];
@@ -364,6 +381,19 @@ final class TelephoneNumbersTest extends TestCase
             }
         }
         yield 'a Spanish one that the nought made theirs' => ['608 123 456', '+46 (0)8 123 456'];
+        // Of a card without its country, next to digits that may go with it: never without a word
+        foreach (['910 000 000 0046 8 123 456', '910 000 000 0046 (0)8 123 456', '+468123456789', '+46 (0)8123456789'] as $written) {
+            yield "may go with others, of a card without its country: {$written}" => [$written, '08123456'];
+        }
+        yield 'a Spanish one with the digits of a card without its country' => ['698 123 456', '08123456'];
+        // Italy dials the nought from anywhere
+        yield 'an Italian one without the nought' => ['+39 8 123 456', '08123456'];
+        foreach (['8 123 456', '910 000 000 / 8123456'] as $written) {
+            yield "without the nought nor the country, of a card that says it: {$written}" => [$written, '08123456'];
+        }
+        foreach (['910 0046 (0)8 123 456 ext. 12', '910 0046 8 123 456 ext. 12'] as $written) {
+            yield "may go with others, with an extension: {$written}" => [$written, '08123456 ext. 12'];
+        }
         yield 'as it is dialled from inside, of a card without the nought' => ['08 123 456', '+46 8 123 456'];
         // Two in the card with nothing that says where one ends
         yield 'two with only a space, the first' => ['812 345', '+376 812 345 850 111'];

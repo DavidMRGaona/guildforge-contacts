@@ -116,8 +116,8 @@ final class TelephoneFieldsAtRandomTest extends TestCase
 
         if ($this->foreign) {
             [$country, $theirs] = $this->one(self::FOREIGN);
-            $card = $this->one(["+{$country} ", "+{$country}", "00{$country} ", "(+{$country}) ", "+{$country} (0)", '']).$theirs;
-            $parts[] = $this->writtenAbroad($country, $theirs);
+            $card = $this->one(["+{$country} ", "+{$country}", "00{$country} ", "(+{$country}) ", "+{$country} (0)", '0', '']).$theirs;
+            $parts[] = $this->writtenAbroad($country, $theirs, nought: '0');
         } else {
             $parts[] = $this->written($theirs);
         }
@@ -159,7 +159,7 @@ final class TelephoneFieldsAtRandomTest extends TestCase
     }
 
     /** With its country, or without it as there */
-    private function writtenAbroad(string $country, string $number): string
+    private function writtenAbroad(string $country, string $number, string $nought = ''): string
     {
         $groups = [$number];
 
@@ -168,7 +168,7 @@ final class TelephoneFieldsAtRandomTest extends TestCase
             $groups = [substr($number, 0, $first), ...str_split(substr($number, $first), $first)];
         }
 
-        return $this->one(["+{$country} ", "+{$country} (0)", "+{$country}", "00{$country} ", "00 {$country} ", "{$country} ", '', '', '']).implode(' ', $groups);
+        return $this->one(["+{$country} ", "+{$country} (0)", $nought, "+{$country}", "00{$country} ", "00 {$country} ", "{$country} ", '', '', '']).implode(' ', $groups);
     }
 
     private function written(string $number): string
