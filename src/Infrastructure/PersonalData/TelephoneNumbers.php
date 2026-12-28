@@ -32,8 +32,11 @@ final readonly class TelephoneNumbers
     /** More of them after «ext.» are a number written there; an extension is never theirs (contacts#60) */
     private const string EXTENSION_DIGITS = '\d{1,8}(?!\d)';
 
-    /** Italy and the few others whose numbers do begin with a nought, dialled from anywhere */
-    private const array WITH_THEIR_NOUGHT = ['39', '378', '225', '241', '242'];
+    /**
+     * Those whose numbers lose a nought when they are dialled from another one: not Italy and a few others, whose nought
+     * is dialled from anywhere, nor Spain, which has none.
+     */
+    public const string COUNTRY_WITHOUT_NOUGHT = '(?!34|39|378|225|241|242)'.self::COUNTRY;
 
     /** The nought dialled only from inside the country, once it is taken for nothing: as long as «(0)» */
     private const string NO_TRUNK = "\x01\x01\x01";
@@ -185,12 +188,17 @@ final readonly class TelephoneNumbers
      */
     private static function dialledFromAbroad(#[SensitiveParameter] string $written): array
     {
-        if (preg_match('/^(\D*(?:\+|0\D*0)\D*('.self::COUNTRY.')\D*)0(\D*[1-9].*)$/su', $written, $parts) !== 1
-            || $parts[2] === '34' || in_array($parts[2], self::WITH_THEIR_NOUGHT, true)) {
+        if (preg_match('/^(\D*(?:\+|0\D*0)\D*'.self::COUNTRY_WITHOUT_NOUGHT.'\D*)0(\D*[1-9].*)$/su', $written, $parts) !== 1) {
             return [$written, null, null];
         }
 
-        return [$parts[1].$parts[3], '0'.preg_replace('/\D+/', '', $parts[3]), self::digitsOf($written)];
+        return [$parts[1].$parts[2], '0'.preg_replace('/\D+/', '', $parts[2]), self::digitsOf($written)];
+    }
+
+    /** What is dialled from another country of a number that a card says without its own: «8123456» of «08 123 456» */
+    public static function afterItsNought(#[SensitiveParameter] string $digits): ?string
+    {
+        return preg_match('/^0([1-9]\d{5,})$/', $digits, $parts) === 1 ? $parts[1] : null;
     }
 
     /**
@@ -408,9 +416,13 @@ final readonly class TelephoneNumbers
         $spacing = self::SPACING;
         $national = static fn (string $digits): string => substr($digits, -self::NATIONAL_DIGITS);
 
-        $theirs = [...array_map($national, array_values($this->numbers)), ...array_values($this->short), ...array_map(strval(...), array_keys($this->possible))];
+        $theirs = [...array_map($national, array_values($this->numbers)), ...array_values($this->short), ...array_map(strval(...), array_keys($this->possible)),
+            // Without the nought that the card says
+            ...array_filter(array_map(self::afterItsNought(...), array_values($this->numbers)), is_string(...))];
 
-        foreach (preg_split("/[^\\d{$spacing}]+/u", $this->withoutTrunk($part, '   ')) ?: [] as $stretch) {
+        $dialled = $this->withoutTrunk($part, '   ');
+
+        foreach (preg_split("/[^\\d{$spacing}]+/u", $dialled) ?: [] as $stretch) {
             $digits = (string) preg_replace('/\D+/', '', $stretch);
 
             if (array_any($theirs, static fn (string $number): bool => str_contains($digits, $number))) {
@@ -423,7 +435,10 @@ final readonly class TelephoneNumbers
         return array_any($switchboards, fn (array $written): bool => array_any(
             $this->extensions,
             static fn (array $theirs): bool => ! $theirs[2] && $theirs[1] === $written[2]
-                && str_ends_with((string) preg_replace('/\D+/', '', $written[1]), $national($theirs[0])),
+                && array_any(
+                    [$national($theirs[0]), self::afterItsNought($theirs[0])],
+                    static fn (?string $number): bool => $number !== null && str_ends_with((string) preg_replace('/\D+/', '', $written[1]), $number),
+                ),
         ));
     }
 
@@ -480,10 +495,11 @@ final readonly class TelephoneNumbers
         }
 
         $found = [];
+        $whole = array_map(strval(...), array_keys(array_filter($this->possible)));
 
         foreach ($matches[0] as [$written, $start]) {
             $end = $start + strlen($written);
-            $run = new TelephoneRun($written, $this->numbers, $this->short);
+            $run = new TelephoneRun($written, $this->numbers, $this->short, $whole);
             $places = $run->certain();
 
             if (preg_match('/\G'.self::EXTENSION.'('.self::EXTENSION_DIGITS.')\)?/iu', $text, $extension, 0, $end) === 1) {
@@ -563,8 +579,9 @@ final readonly class TelephoneNumbers
         $between = '['.self::SPACING.']{0,3}(?:\(0\)['.self::SPACING.']{0,3})?';
         $national = substr($digits, -self::NATIONAL_DIGITS);
         $spaced = static fn (string $number): string => implode($between, str_split($number));
+        $abroad = self::afterItsNought($digits);
 
-        return '(?<!\d)(?:(?:\+|00)?'.$spaced($digits).'|(?:(?:\+|00)[1-9]\d{0,2}'.$between.'|34'.$between.')?'.$spaced($national).')';
+        return '(?<!\d)(?:'.($abroad === null ? '' : '(?:\+|00)'.self::COUNTRY_WITHOUT_NOUGHT.$between.$spaced($abroad).'|').(str_starts_with($digits, '0') ? '' : '(?:\+|00)?').$spaced($digits).'|(?:(?:\+|00)[1-9]\d{0,2}'.$between.'|34'.$between.')?'.$spaced($national).')';
     }
 
     /**

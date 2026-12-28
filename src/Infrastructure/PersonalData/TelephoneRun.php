@@ -35,8 +35,9 @@ final readonly class TelephoneRun
     /**
      * @param  array<int|string, string>  $theirs  the last digits of each number => every digit
      * @param  array<int|string, string>  $short  by the same key, without its country, those that have fewer than nine digits then
+     * @param  list<string>  $whole  every digit of those that a card writes with their country and the nought that is not dialled then
      */
-    public function __construct(#[SensitiveParameter] private string $written, #[SensitiveParameter] private array $theirs, #[SensitiveParameter] private array $short = [])
+    public function __construct(#[SensitiveParameter] private string $written, #[SensitiveParameter] private array $theirs, #[SensitiveParameter] private array $short = [], #[SensitiveParameter] private array $whole = [])
     {
         preg_match_all('/\d+/', $written, $groups, PREG_OFFSET_CAPTURE);
         $this->groups = $groups[0];
@@ -339,8 +340,21 @@ final readonly class TelephoneRun
             return true;
         }
 
+        $prefix = $international ? '' : '00';
+
+        // As the card writes it
+        if (($international || $isFirst) && array_any($this->whole, static fn (string $number): bool => $digits === $prefix.$number)) {
+            return true;
+        }
+
         foreach ($this->theirs as $key => $number) {
             $national = substr($number, -TelephoneNumbers::NATIONAL_DIGITS);
+            $abroad = TelephoneNumbers::afterItsNought($number);
+
+            // The card says it as it is dialled in its country, and here it is as from another
+            if ($abroad !== null && ($international || $isFirst) && preg_match("/^{$prefix}".TelephoneNumbers::COUNTRY_WITHOUT_NOUGHT."{$abroad}$/", $digits) === 1) {
+                return true;
+            }
 
             // With a country that is known, no other: its last nine digits would take some of the country
             if (isset($this->short[$key])) {
@@ -360,8 +374,12 @@ final readonly class TelephoneRun
                 default => '',
             };
 
-            // The same as TelephoneNumbers::pattern(), which finds it in a text
-            if (preg_match('/^(?:(?:00)?'.$number.'|'.self::SPANISH.$national.'|'.$country.$national.')$/', $digits) === 1) {
+            // The same as TelephoneNumbers::pattern(), which finds it in a text. Two noughts before one that begins with
+            // another, or before a national number that does, are the end of somebody else's
+            $noughts = str_starts_with($number, '0') ? '' : '(?:00)?';
+            $spanish = str_starts_with($national, '0') ? '' : self::SPANISH;
+
+            if (preg_match("/^(?:{$noughts}{$number}|{$spanish}{$national}|{$country}{$national})$/", $digits) === 1) {
                 return true;
             }
         }
